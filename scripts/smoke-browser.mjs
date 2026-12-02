@@ -9,7 +9,7 @@ import WebSocket from 'ws';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
 const profile = await mkdtemp(join(tmpdir(), 'argmap-chrome-'));
-const browser = spawn('google-chrome', ['--headless', '--no-first-run', '--disable-background-networking', '--disable-dev-shm-usage', '--remote-debugging-port=9222',
+const browser = spawn('google-chrome', ['--headless', '--window-size=1280,900', '--no-first-run', '--disable-background-networking', '--disable-dev-shm-usage', '--remote-debugging-port=9222',
   '--user-data-dir=' + profile, 'http://127.0.0.1:4173'], { stdio: 'inherit' });
 let socket;
 async function until(check) {
@@ -192,15 +192,19 @@ try {
     return {x:p.x,y:p.y};})()`);
   await send('Input.dispatchMouseEvent',{type:'mousePressed',...connectorPoint,button:'left',buttons:1,clickCount:1});
   await send('Input.dispatchMouseEvent',{type:'mouseReleased',...connectorPoint,button:'left',clickCount:1});
-  await until(()=>evaluate('!!document.querySelector(".connector-controls select")'));
+  // The line's own floating toolbar (Line settings) opens beside where the line was clicked.
+  const bar='.line-toolbar[aria-label="Line settings"]';
+  const clickIn = (selector, text) => evaluate('Array.from(document.querySelectorAll('+JSON.stringify(selector)+')).find(b=>b.textContent.trim()==='+JSON.stringify(text)+').click()');
+  await until(()=>evaluate('!!document.querySelector('+JSON.stringify(bar)+')'));
   const panelAtAnchor = (point) => evaluate(`(() => {
-    const p=${JSON.stringify(point)}, rect=document.querySelector('.connector-controls').getBoundingClientRect();
+    const p=${JSON.stringify(point)}, el=document.querySelector(${JSON.stringify(bar)}), rect=el.getBoundingClientRect();
     const area=document.querySelector('.canvas').getBoundingClientRect();
     const dx=Math.max(0,rect.left-p.x,p.x-rect.right),dy=Math.max(0,rect.top-p.y,p.y-rect.bottom);
-    return dx<=14 && dy<=12 && rect.left>=area.left && rect.top>=area.top &&
-      rect.right<=area.right && rect.bottom<=area.bottom && getComputedStyle(document.querySelector('.connector-controls')).visibility==='visible';
+    return dx<=40 && dy<=40 && rect.left>=area.left && rect.top>=area.top &&
+      rect.right<=area.right && rect.bottom<=area.bottom && getComputedStyle(el).visibility==='visible';
   })()`);
   await until(()=>panelAtAnchor(connectorPoint));
+  // Scrolled so the line sits in the canvas corner, the toolbar stays inside the canvas.
   const corner = await evaluate(`(() => {
     const e=window.argmapEditor, original={...e.view};
     const area=document.querySelector('.canvas').getBoundingClientRect();
@@ -212,19 +216,20 @@ try {
   await until(()=>panelAtAnchor(corner.point));
   await evaluate('window.argmapEditor.setView('+JSON.stringify(corner.original)+')');
   await until(()=>panelAtAnchor(connectorPoint));
-  await evaluate(`(() => { const input=document.querySelector('.connector-controls select'); input.value='dotted'; input.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+  await evaluate('document.querySelector('+JSON.stringify(bar+' [aria-label="Line pattern"]')+').click()');
+  await clickIn(bar+' [role="option"]', 'Dotted');
   await until(()=>evaluate(`document.querySelector('[data-edge="${groupDrop.id}"]').style.strokeLinecap==='round' && !!document.querySelector('.custom-bracket .styled-bracket')`));
-  await evaluate('Array.from(document.querySelectorAll(".connector-controls button")).find(b=>b.textContent==="Reset").click()');
+  await evaluate('document.querySelector('+JSON.stringify(bar+' [aria-label="More line options"]')+').click()');
+  await clickIn(bar+' [role="menuitem"]', 'Reset line style');
   await until(()=>evaluate('!document.querySelector(".custom-bracket")'));
-  await until(()=>evaluate(`(() => {
-    const bar=document.querySelector('.connector-controls'), items=Array.from(bar.children);
-    return items.every(el=>Math.abs(el.getBoundingClientRect().top-items[0].getBoundingClientRect().top)<10);
-  })()`));
   const writeOnLine = async value => {
-    await evaluate('document.querySelector(".connector-controls button").click()');
-    await until(()=>evaluate('document.activeElement?.getAttribute("aria-label")==="Line text"'));
+    await until(()=>evaluate('!!document.querySelector('+JSON.stringify(bar+' [aria-label="Write on the line"]')+')'));
+    await evaluate('document.querySelector('+JSON.stringify(bar+' [aria-label="Write on the line"]')+').click()');
+    // Argument lines are written on in place; free arrows get a box in the toolbar.
+    const field=await until(()=>evaluate('["Words on the line","Line text"].find(l=>document.activeElement?.getAttribute("aria-label")===l) ?? false'));
     await send('Input.insertText',{text:value});
-    await clickLabel('Done');
+    if (field==='Line text') await clickLabel('Done');
+    else for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : '' });
   };
   await writeOnLine('چون');
   await until(()=>evaluate(`window.argmapEditor.doc.get("${groupDrop.id}").text==="چون" && Array.from(document.querySelectorAll('.edge-label')).some(el=>el.textContent==='چون')`));
@@ -233,7 +238,7 @@ try {
   await writeOnLine('منبع');
   await until(()=>evaluate(`document.querySelector('.connection.selected .connection-label')?.textContent==='منبع' &&
     window.argmapEditor.doc.toFile().connections.find(c=>c.id==="${linkId}").label==='منبع'`));
-  console.log('Chrome passed: horizontal toolbar and Persian labels on both connector types');
+  console.log('Chrome passed: line toolbar beside the line and Persian labels on both connector types');
   console.log('Chrome passed: select bracket, apply dotted style to stem and bracket, reset');
   await evaluate('window.dispatchEvent(new Event("argmap:theme"))');
   await until(()=>evaluate('Array.from(document.querySelectorAll(".tabs button")).some(b=>b.textContent==="Color")'));

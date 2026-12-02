@@ -1,0 +1,552 @@
+/* ------------------------------------------------------------------------------------------
+   Phone layout (the Android app, and narrow or touch screens in a browser).
+   A top bar with the menu, title, undo/redo and sharing; a bottom bar with what you can do
+   right now; menus, styles and dialogs as sheets that slide up from the bottom.
+   ------------------------------------------------------------------------------------------ */
+
+.app.mobile {
+  --m-bar: 56px;
+  --m-actions: 64px;
+  --m-safe-top: env(safe-area-inset-top, 0px);
+  --m-safe-bottom: env(safe-area-inset-bottom, 0px);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.app.mobile input,
+.app.mobile textarea,
+.app.mobile [contenteditable='true'] {
+  user-select: text;
+}
+
+/* Top bar */
+
+.m-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: calc(var(--m-bar) + var(--m-safe-top));
+  padding: var(--m-safe-top) 4px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  z-index: 20;
+}
+
+.m-icon {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--ink);
+}
+
+.m-icon:active:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.m-icon:disabled {
+  opacity: 0.35;
+}
+
+.m-icon.live {
+  color: var(--reason);
+}
+
+.m-badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--reason);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+}
+
+.m-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.m-title input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: 600 17px/1.25 var(--font);
+  text-overflow: ellipsis;
+}
+
+.m-title input:focus {
+  outline: none;
+  background: var(--surface-2);
+}
+
+.m-title .logo,
+.m-title svg {
+  display: none;
+}
+
+.m-state {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.m-state.dirty {
+  color: var(--ink-2);
+}
+
+/* Bottom action bar */
+
+.m-actions {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 2px;
+  height: calc(var(--m-actions) + var(--m-safe-bottom));
+  padding: 4px 6px var(--m-safe-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  z-index: 20;
+}
+
+.m-action {
+  flex: 1 1 0;
+  max-width: 96px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--ink-2);
+}
+
+.m-action:active:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.m-action:disabled {
+  opacity: 0.35;
+}
+
+.m-action-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 30px;
+  border-radius: 15px;
+}
+
+.m-action-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.m-action.m-primary .m-action-icon {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.m-action.m-primary .m-action-label {
+  color: var(--brand);
+}
+
+.m-action.m-reason .m-action-icon {
+  background: var(--reason-soft);
+  color: var(--reason);
+}
+
+.m-action.m-objection .m-action-icon {
+  background: var(--objection-soft);
+  color: var(--objection);
+}
+
+.m-action.m-danger {
+  color: var(--objection);
+}
+
+.m-count {
+  align-self: center;
+  padding: 0 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The map and the panels beside it */
+
+.app.mobile .workspace {
+  position: relative;
+  flex-direction: column;
+}
+
+.app.mobile .workspace .stage {
+  min-height: 0;
+}
+
+.app.mobile .argument-workspace,
+.app.mobile .notes-panel {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  min-width: 0;
+  z-index: 30;
+  border: 0;
+  overflow: auto;
+}
+
+.app.mobile .argument-workspace button,
+.app.mobile .argument-workspace select,
+.app.mobile .argument-workspace input {
+  min-height: 40px;
+  padding: 6px 10px;
+}
+
+.app.mobile .notes-panel .icon-button,
+.app.mobile .dialog .icon-button {
+  width: 44px;
+  height: 44px;
+  font-size: 26px;
+}
+
+.app.mobile .toast {
+  top: auto;
+  bottom: 16px;
+  z-index: 40;
+  text-align: center;
+}
+
+.app.mobile .find-bar {
+  top: 8px;
+  left: 8px;
+  right: 8px;
+}
+
+.app.mobile .find-bar input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  font-size: 16px;
+  padding: 9px 10px;
+}
+
+.app.mobile .find-bar button {
+  width: 40px;
+  height: 40px;
+}
+
+.app.mobile .line-toolbar button {
+  min-height: 38px;
+  min-width: 38px;
+}
+
+/* Text typed into boxes: 16px or larger keeps Android from jumping around. */
+.app.mobile .claim-input,
+.app.mobile .dialog input,
+.app.mobile .dialog textarea,
+.app.mobile .dialog select,
+.app.mobile .notes-panel textarea,
+.app.mobile .notes-panel input {
+  font-size: 16px;
+}
+
+/* Dialogs become full-width sheets */
+
+.app.mobile .dialog-backdrop {
+  align-items: end;
+  padding: 0;
+}
+
+.app.mobile .dialog {
+  width: 100%;
+  max-height: calc(100% - 24px - var(--m-safe-top));
+  border-radius: 18px 18px 0 0;
+  padding-bottom: var(--m-safe-bottom);
+  animation: m-sheet-in 0.2s ease-out;
+}
+
+.app.mobile .dialog button:not(.share-color),
+.app.mobile .dialog .primary {
+  min-height: 40px;
+}
+
+/* Bottom sheet */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(10, 12, 16, 0.38);
+  animation: m-fade-in 0.15s ease-out;
+}
+
+.sheet {
+  width: 100%;
+  max-height: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 18px 18px 0 0;
+  box-shadow: var(--shadow-lg);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: m-sheet-in 0.2s ease-out;
+}
+
+.sheet-grip {
+  flex: none;
+  width: 40px;
+  height: 5px;
+  margin: 8px auto 4px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 6px 20px;
+}
+
+.sheet-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+.sheet-close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 26px;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 12px;
+}
+
+.sheet-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 8px 10px;
+  background: var(--surface);
+  scrollbar-width: none;
+}
+
+.sheet-tabs button {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: none;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.sheet-tabs button.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.sheet-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  text-align: start;
+}
+
+.sheet-row:active:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.sheet-row:disabled {
+  color: var(--ink-3);
+}
+
+.sheet-label {
+  flex: 1;
+}
+
+.sheet-chevron {
+  font-size: 22px;
+  color: var(--ink-3);
+  transition: transform 0.15s;
+}
+
+.sheet-group.open > .sheet-row .sheet-chevron {
+  transform: rotate(90deg);
+}
+
+.sheet-sub {
+  margin: 0 0 4px 14px;
+  padding-left: 6px;
+  border-left: 2px solid var(--line);
+}
+
+.sheet-check {
+  width: 22px;
+  color: var(--brand);
+  font-weight: 700;
+  text-align: center;
+}
+
+.sheet-sep {
+  height: 1px;
+  margin: 6px 14px;
+  background: var(--line);
+}
+
+/* The box style panel, laid out for fingers */
+
+.sheet .node-toolbar.inline {
+  position: static;
+  transform: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 4px 12px;
+  background: none;
+  color: var(--ink);
+  box-shadow: none;
+  white-space: normal;
+}
+
+.sheet .node-toolbar.inline > button,
+.sheet .node-toolbar.inline > .tb-item > button {
+  min-width: 48px;
+  height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.sheet .node-toolbar.inline > button.on {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.sheet .node-toolbar.inline .tb-sep {
+  flex-basis: 100%;
+  height: 0;
+  margin: 0;
+  background: none;
+}
+
+.sheet .node-toolbar.inline .tb-text {
+  color: var(--ink);
+}
+
+.sheet .node-toolbar.inline .popover {
+  position: fixed;
+  top: auto;
+  left: 8px;
+  right: 8px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 95;
+  padding: 14px;
+  border-radius: 16px;
+}
+
+.sheet .node-toolbar.inline .swatches {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  width: auto;
+}
+
+.sheet .node-toolbar.inline .swatch-btn {
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.sheet .node-toolbar.inline .swatch-custom input {
+  width: 40px;
+  height: 40px;
+}
+
+.sheet .node-toolbar.inline .swatch-reset,
+.sheet .node-toolbar.inline .size-list button,
+.sheet .node-toolbar.inline .reactions button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.sheet .node-toolbar.inline .size-list {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@keyframes m-sheet-in {
+  from { transform: translateY(40px); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes m-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

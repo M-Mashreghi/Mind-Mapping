@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export interface OpenedFile {
   name: string;
@@ -185,8 +185,10 @@ export interface LanMe {
   visible: boolean;
 }
 
-/** Seeing who is around on the local network, and inviting them (desktop only). */
+/** Seeing who is around on the local network, and inviting them. */
 export interface LanApi {
+  /** False where others can't see or invite this device (the Android app only finds shared maps). */
+  invitable?: boolean;
   setMe(me: LanMe): Promise<void>;
   nearby(): Promise<Nearby>;
   invite(deviceId: string, role: Role, from: { name: string; color: string }): Promise<void>;
@@ -343,6 +345,39 @@ function webPlatform(): Platform {
 
 const MOBILE_FOLDER = 'Argument Mapper';
 
+interface NativeHost { name: string; title: string; hostName: string; address: string; port: number }
+interface LanDiscoveryPlugin {
+  start(): Promise<{ hosts: NativeHost[] }>;
+  stop(): Promise<void>;
+  addListener(event: 'hosts', cb: (r: { hosts: NativeHost[] }) => void): Promise<{ remove(): Promise<void> }>;
+}
+
+/**
+ * The Android app finds maps shared from the desktop app on the same Wi-Fi with Android's own
+ * mDNS (a small native plugin in android/). It can't be invited itself, so it has no inbox.
+ */
+function mobileLan(): LanApi {
+  const plugin = registerPlugin<LanDiscoveryPlugin>('LanDiscovery');
+  const toNearby = (hosts: NativeHost[]): Nearby => ({
+    hosts: hosts.map((h) => ({ name: h.name, title: h.title, hostName: h.hostName || undefined, address: h.address, port: h.port, people: null })),
+    people: [],
+  });
+  let started: Promise<Nearby> | null = null;
+  const start = () => (started ??= plugin.start().then((r) => toNearby(r.hosts)).catch(() => { started = null; return { hosts: [], people: [] }; }));
+  return {
+    invitable: false,
+    setMe: async () => {},
+    nearby: () => start(),
+    invite: async () => {
+      throw new Error('Inviting people needs the desktop app.');
+    },
+    onNearby: (h) => {
+      void plugin.addListener('hosts', (r) => h(toNearby(r.hosts))).catch(() => {});
+    },
+    onInvitation: () => {},
+  };
+}
+
 /** Base64 of a file's bytes, for the native file plugins. */
 function toBase64(data: Uint8Array | string): string {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
@@ -386,6 +421,7 @@ function mobilePlatform(): Platform {
   return {
     ...web,
     kind: 'mobile',
+    lan: mobileLan(),
     openFile: () =>
       new Promise((resolve) => {
         // Android's picker doesn't know the .amap type, so don't filter by it.

@@ -35,6 +35,8 @@ interface DragState {
   dy: number;
   target: string | null;
   detachHint?: boolean;
+  /** Touch: a tap on the box that was already selected starts typing in it. */
+  tapEdit?: string;
 }
 
 interface Marquee {
@@ -115,10 +117,18 @@ export function Canvas({ editor, onContextMenu }: Props) {
   // Keep the editor informed of the viewport size.
   useLayoutEffect(() => {
     const el = ref.current!;
+    let first = true;
     const update = () => {
       const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const grew = r.height > editor.viewport.h;
       editor.viewport = { w: r.width, h: r.height };
       if (editor.presentation) editor.presentFocus();
+      // The map was fitted before the canvas had its real size (on a phone it ended up off screen).
+      else if (first) editor.zoomToFit(true);
+      // The on-screen keyboard took space: keep the box being typed in visible.
+      else if (!grew && editor.editing) editor.scrollIntoView(editor.editing.id);
+      first = false;
     };
     update();
     const ro = new ResizeObserver(update);
@@ -232,9 +242,11 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const ids = additive ? editor.selection : selected.has(id) ? selection : [id];
     const moving = new Set<string>();
     for (const sid of ids) for (const d of doc.subtreeIds(sid)) moving.add(d);
+    const k = doc.get(id)?.kind;
+    const tapEdit = e.pointerType === 'touch' && !additive && selection.length === 1 && selection[0] === id && (k === 'claim' || k === 'sticky') ? id : undefined;
     dragRef.current = {
       pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
-      ids, moving, active: false, dx: 0, dy: 0, target: null,
+      ids, moving, active: false, dx: 0, dy: 0, target: null, tapEdit,
     };
     ref.current!.setPointerCapture(e.pointerId);
   };
@@ -314,6 +326,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const d = dragRef.current;
     dragRef.current = null;
     setDrag(null);
+    if (d && !d.active && d.tapEdit && d.pointerId === e.pointerId) { editor.startEditing(d.tapEdit); return; }
     if (!d || !d.active) return;
     const point = local(e);
     const mapPoint = editor.screenToMap(point.x, point.y);
