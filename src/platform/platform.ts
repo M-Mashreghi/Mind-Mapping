@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 export interface OpenedFile {
   name: string;
   path?: string;
@@ -193,7 +195,8 @@ declare global {
 }
 
 export interface Platform {
-  kind: 'desktop' | 'web';
+  /** desktop = the Electron app, mobile = the Android app, web = a browser tab. */
+  kind: 'desktop' | 'web' | 'mobile';
   openFile(): Promise<OpenedFile | null>;
   openPath?(path: string): Promise<OpenedFile | null>;
   /** Save to the known location; returns null if the user cancelled a Save As. */
@@ -322,5 +325,77 @@ function webPlatform(): Platform {
   };
 }
 
+const MOBILE_FOLDER = 'Argument Mapper';
+
+/** Base64 of a file's bytes, for the native file plugins. */
+function toBase64(data: Uint8Array | string): string {
+  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * The Android app: the web app inside a WebView, with files kept in Documents/Argument Mapper
+ * and exports handed to the Android share sheet (save to Drive, send in a chat…).
+ */
+function mobilePlatform(): Platform {
+  const web = webPlatform();
+  const fs = () => import('@capacitor/filesystem');
+  const writeDoc = async (content: string, name: string): Promise<SavedFile> => {
+    const { Filesystem, Directory, Encoding } = await fs();
+    const safe = name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Untitled.amap';
+    const r = await Filesystem.writeFile({
+      path: `${MOBILE_FOLDER}/${safe}`,
+      data: content,
+      directory: Directory.Documents,
+      encoding: Encoding.UTF8,
+      recursive: true,
+    });
+    return { name: safe, path: r.uri };
+  };
+  const share = async (name: string, data: Uint8Array | string): Promise<SavedFile> => {
+    const { Filesystem, Directory } = await fs();
+    const { Share } = await import('@capacitor/share');
+    const r = await Filesystem.writeFile({ path: `exports/${name}`, data: toBase64(data), directory: Directory.Cache, recursive: true });
+    try {
+      await Share.share({ title: name, files: [r.uri] });
+    } catch (e) {
+      // Closing the share sheet without picking anything is not an error.
+      if (/cancel/i.test((e as Error).message ?? '')) return { name };
+      throw e;
+    }
+    return { name };
+  };
+  return {
+    ...web,
+    kind: 'mobile',
+    openFile: () =>
+      new Promise((resolve) => {
+        // Android's picker doesn't know the .amap type, so don't filter by it.
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.onchange = async () => {
+          const file = input.files?.[0];
+          if (!file) return resolve(null);
+          resolve({ name: file.name, content: await file.text() });
+        };
+        input.click();
+      }),
+    save: (content, name) => writeDoc(content, name),
+    saveAs: (content, name) => writeDoc(content, name),
+    setFullScreen: () => {},
+    toggleFullScreen: () => {},
+    exportFile: (name, data) => share(name, data),
+    exportPdf: async () => {
+      throw new Error('PDF export is not available on Android yet. Export an image (PNG or SVG) instead.');
+    },
+  };
+}
+
 export const platform: Platform =
-  typeof window !== 'undefined' && window.argmapDesktop ? desktopPlatform(window.argmapDesktop) : webPlatform();
+  typeof window !== 'undefined' && window.argmapDesktop
+    ? desktopPlatform(window.argmapDesktop)
+    : Capacitor.isNativePlatform()
+      ? mobilePlatform()
+      : webPlatform();

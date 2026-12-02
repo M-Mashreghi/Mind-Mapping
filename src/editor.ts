@@ -252,7 +252,7 @@ export class Editor {
   }
 
   private writeDraft(): void {
-    if (platform.kind !== 'web') return;
+    if (platform.kind === 'desktop') return;
     try {
       localStorage.setItem(DRAFT_KEY, serialize(this.doc.toFile()));
     } catch {
@@ -261,7 +261,7 @@ export class Editor {
   }
 
   private readDraft(): MapFile | null {
-    if (platform.kind !== 'web') return null;
+    if (platform.kind === 'desktop') return null;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       return raw ? parseMapFile(raw) : null;
@@ -361,6 +361,7 @@ export class Editor {
       platform.setDirty(false);
       this.clearDraft();
       this.updateWindowTitle();
+      if (platform.kind === 'mobile') this.flash(`Saved to Documents/Argument Mapper/${saved.name}.`);
       if (platform.kind === 'desktop') {
         this.recent = await platform.recentFiles();
       }
