@@ -198,7 +198,11 @@ export class Editor {
   get layout(): LayoutResult {
     if (!this.layoutCache || this.layoutVersion === -1) {
       const theme = this.doc.theme;
-      this.layoutCache = layoutMap(this.doc.all(), (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()));
+      // While a box's corner is dragged, lay the map out at the new size so its
+      // co-premises, bracket and line make room as it grows.
+      const p = this.resizePreview;
+      const nodes = p ? this.doc.all().map((n) => (n.id === p.id ? { ...n, w: p.w, h: p.h } : n)) : this.doc.all();
+      this.layoutCache = layoutMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()));
       this.layoutVersion = this.version;
     }
     return this.layoutCache;
@@ -1500,6 +1504,7 @@ export class Editor {
   /** Show a box's size while its corner handle is dragged, so the buttons around it follow. */
   setResizePreview(preview: { id: string; w: number; h: number } | null): void {
     this.resizePreview = preview;
+    this.layoutVersion = -1;
     this.emit();
   }
 
