@@ -550,3 +550,22 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* The toolbar of a selected line sits at the bottom of the map on a phone, above the action
+   bar, instead of floating over the map (where it covered sheets and the boxes around it). */
+.app.mobile .line-toolbar {
+  left: 6px !important;
+  right: 6px;
+  top: auto !important;
+  bottom: 8px;
+  width: auto;
+  max-width: none;
+  justify-content: center;
+  z-index: 18;
+}
+
+.app.mobile .line-toolbar .popover {
+  top: auto;
+  bottom: calc(100% + 6px);
+  max-width: calc(100vw - 24px);
+}
