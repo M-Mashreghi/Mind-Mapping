@@ -58,7 +58,7 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
             aria-label={c} onClick={() => { setColor(c); if (name.trim()) editor.setUser({ name, color: c }); }} />
         ))}
       </div>
-      {platform.lan ? (
+      {platform.lan && platform.lan.invitable !== false ? (
         <label className="share-visible">
           <input type="checkbox" checked={editor.lanVisible} onChange={(e) => editor.setLanVisible(e.target.checked)} />
           Let people on this network see me and invite me

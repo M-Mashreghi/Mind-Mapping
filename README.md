@@ -75,7 +75,8 @@ The Android app is the same editor. Pan with one finger, pinch with two to zoom,
 empty space to add a claim and long-press a box for its menu. **Save** keeps maps in
 `Documents/Argument Mapper` on the device, and exports open Android's share sheet so you can
 save them to Drive or send them. It can join a map someone shares from the desktop app on the
-same Wi-Fi (type the address the host shows), but it can't host one. Google Drive sign-in and
+same Wi-Fi: maps shared nearby show up in **Share** by themselves, or type the address the
+host shows. It can't host a map or be invited. Google Drive sign-in and
 PDF export are desktop-only for now.
 
 ## Features
