@@ -105,6 +105,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
     // Keep the map point that started under the fingers' midpoint under it.
     editor.setView({ zoom, x: mx - pinch.mapX * zoom, y: my - pinch.mapY * zoom });
   };
+  // Hide the toolbar and add buttons of the selected box while it is dragged elsewhere.
+  useEffect(() => { editor.setDragging(!!drag?.active); }, [editor, drag?.active]);
   useEffect(() => {
     const cancel = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && editor.connecting) {

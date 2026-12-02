@@ -62,6 +62,15 @@ export class Editor {
   presentation: { steps: string[]; index: number; fullScreen: boolean } | null = null;
   /** The reason or objection whose line label is being written. */
   labelEditing: string | null = null;
+  /** Boxes are being dragged: the buttons around the selected box step aside. */
+  dragging = false;
+
+  setDragging(on: boolean): void {
+    if (this.dragging === on) return;
+    this.dragging = on;
+    this.emit();
+  }
+
   /** A box being resized from its corner handle, before the new size is saved. */
   resizePreview: { id: string; w: number; h: number } | null = null;
   /** Waiting for a click on the box that a new arrow from the selected box should reach. */
