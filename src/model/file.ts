@@ -1,4 +1,4 @@
-import { MapFile, MapNode } from './types';
+import { MapFile, MapNode, isGroup } from './types';
 
 export const FILE_EXTENSION = 'amap';
 
@@ -43,7 +43,10 @@ export function parseMapFile(text: string): MapFile {
     format: 'argument-mapper',
     version: 1,
     title: typeof f.title === 'string' ? f.title : 'Untitled argument',
-    nodes: nodes.filter((n) => n.parent === null ? n.kind === 'claim' || n.kind === 'sticky' : ids.has(n.parent) && n.kind !== 'sticky'),
+    // An unlinked group of co-premises is a root too, as long as it still holds a premise.
+    nodes: nodes.filter((n) => n.parent === null
+      ? n.kind === 'claim' || n.kind === 'sticky' || (isGroup(n) && nodes.some((c) => c.parent === n.id && c.kind === 'claim'))
+      : ids.has(n.parent) && n.kind !== 'sticky'),
     connections: Array.isArray(f.connections)
       ? f.connections.filter((c) => c && typeof c.id === 'string' && ids.has(c.from) && ids.has(c.to))
       : [],

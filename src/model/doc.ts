@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { Comment, Reaction, Connection, DEFAULT_THEME, MapFile, MapNode, GroupKind, NodeStyle, Theme, isClaim, isGroup, STICKY, stanceOf, stickyW } from './types';
+import { Comment, Reaction, Connection, DEFAULT_THEME, MapFile, MapNode, GroupKind, NodeStyle, Theme, isClaim, isGroup, STICKY, CLAIM_SIZE, stanceOf, stickyW } from './types';
 
 type YNode = Y.Map<unknown>;
 
@@ -335,8 +335,9 @@ export class MapDoc {
     const n = this.get(id);
     if (!n) return null;
     if (isGroup(n)) {
-      const claimId = n.parent!;
-      return this.addGroup(claimId, n.kind as GroupKind)?.premiseId ?? null;
+      // An unlinked group has no claim to hang a new group under: add a co-premise.
+      if (!n.parent) return this.addPremise(n.id);
+      return this.addGroup(n.parent, n.kind as GroupKind)?.premiseId ?? null;
     }
     if (n.kind === 'sticky') return this.addSticky('', (n.x ?? 0) + 260, n.y ?? 0);
     if (n.parent === null) {
@@ -431,6 +432,16 @@ export class MapDoc {
     this.update(id, { w: nw, h: nh, x: Math.round((n.x ?? 0) + (nw - oldW) / 2) });
   }
 
+  /** Resize a claim box by hand; null sizes it to its text again. */
+  resizeClaim(id: string, size: { w: number; h: number } | null): void {
+    const n = this.get(id);
+    if (!isClaim(n)) return;
+    if (!size) return this.update(id, { w: undefined, h: undefined });
+    const w = Math.min(CLAIM_SIZE.maxW, Math.max(CLAIM_SIZE.minW, Math.round(size.w)));
+    const h = Math.min(CLAIM_SIZE.maxH, Math.max(CLAIM_SIZE.minH, Math.round(size.h)));
+    this.update(id, { w, h });
+  }
+
   setRootPosition(id: string, x: number, y: number): void {
     this.update(id, { x: Math.round(x), y: Math.round(y) });
   }
@@ -494,6 +505,37 @@ export class MapDoc {
       this.dropEmptyGroup(oldGroup);
     });
     return true;
+  }
+
+  /**
+   * Unlink several co-premises of one group together, so they stay one group of
+   * co-premises on the canvas. The group's bracket gets its top-centre at (x, y). When
+   * every premise of the group goes, the group itself is unlinked. Returns the group id.
+   */
+  detachTogether(ids: string[], x: number, y: number): string | null {
+    const premises = ids.map((id) => this.get(id)).filter((n): n is MapNode => isClaim(n) && !!n?.parent);
+    const groupId = premises[0]?.parent;
+    const group = this.get(groupId ?? '');
+    if (!group || !isGroup(group) || premises.some((p) => p.parent !== groupId)) return null;
+    const siblings = this.children(group.id);
+    const pos = { x: Math.round(x), y: Math.round(y), dx: undefined, dy: undefined };
+    if (premises.length === siblings.length) {
+      this.transact(() => {
+        this.update(group.id, { parent: null, order: this.orderAfter(null), ...pos });
+        for (const p of premises) this.update(p.id, { dx: undefined, dy: undefined });
+      });
+      return group.id;
+    }
+    const kind = group.kind as GroupKind;
+    const fresh = newId();
+    this.transact(() => {
+      this.put({ id: fresh, kind, parent: null, order: this.orderAfter(null), text: '', ...pos });
+      premises.sort((a, b) => a.order - b.order).forEach((p, i) => {
+        const stance = stanceOf(p, group);
+        this.update(p.id, { parent: fresh, order: i + 1, dx: undefined, dy: undefined, stance: stance === kind ? undefined : stance });
+      });
+    });
+    return fresh;
   }
 
   canMove(id: string, targetId: string): boolean {
@@ -620,7 +662,7 @@ export class MapDoc {
         id, kind: c.kind, parent, order: this.orderAfter(parent), text: c.text ?? '',
         implicit: c.implicit || undefined, collapsed: c.collapsed || undefined,
         connector: c.connector, style: c.style, note: c.note, link: c.link, evidence:c.evidence, questions:c.questions, review:c.review, passage:c.passage, excerpt:c.excerpt,
-        ...(c.kind === 'sticky' && c.w ? { w: c.w, h: c.h } : {}),
+        ...((c.kind === 'sticky' || c.kind === 'claim') && c.w ? { w: c.w, h: c.h } : {}),
         ...(c.stance && (!parent || (isGroup(this.get(parent)) && this.get(parent)!.kind !== c.stance)) ? { stance: c.stance } : {}),
         ...extra,
       });

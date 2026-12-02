@@ -2986,3 +2986,113 @@ img.emoji {
 .connection-label { font: 13px sans-serif; fill: var(--ink); stroke: var(--bg); stroke-width: 4; paint-order: stroke; pointer-events: auto; cursor: pointer; }
 .group.custom-bracket::before { display: none; }
 .styled-bracket { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+
+/* ---- Box toolbar: grouped dropdowns with icons ---- */
+.node-toolbar {
+  padding: 6px 8px;
+  gap: 2px;
+  border-radius: 14px;
+}
+.node-toolbar .tb-sep { margin: 0 6px; }
+.node-toolbar > button,
+.node-toolbar > .tb-item > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+.node-toolbar .tb-drop .tb-caret { opacity: 0.75; }
+.node-toolbar .tb-size { min-width: 92px; justify-content: space-between; font-weight: 600; }
+.node-toolbar .tb-glyph { font-size: 16px; }
+.node-toolbar .tb-color-chip {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.node-toolbar > button.tb-more { width: 36px; padding: 0; border-radius: 9px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
+.node-toolbar > .tb-item > button.on { background: rgba(123, 140, 255, 0.28); color: #fff; }
+
+/* Its popovers are dark too, so the bar and what opens from it read as one piece. */
+.node-toolbar:not(.inline) .popover {
+  top: calc(100% + 10px);
+  background: var(--dock);
+  color: var(--dock-ink);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+  padding: 8px;
+}
+.node-toolbar:not(.inline).below .popover { top: calc(100% + 10px); }
+.node-toolbar .tb-colors { display: flex; flex-direction: column; gap: 10px; }
+.node-toolbar .tb-pop-title { display: block; font-size: 12px; font-weight: 600; opacity: 0.75; margin: 0 2px 6px; }
+.node-toolbar .swatch-btn.on { box-shadow: 0 0 0 2px var(--dock), 0 0 0 4px #7b8cff; }
+.node-toolbar:not(.inline) .swatch-custom,
+.node-toolbar:not(.inline) .swatch-reset { color: var(--dock-ink); }
+.node-toolbar .tb-row { display: flex; gap: 4px; }
+.node-toolbar .tb-row button { width: 36px; height: 36px; padding: 0; font-size: 15px; color: inherit; }
+.node-toolbar .tb-list { display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
+.node-toolbar .tb-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.node-toolbar .tb-list kbd { margin-left: auto; padding-left: 16px; font: inherit; font-size: 12px; opacity: 0.6; }
+.node-toolbar:not(.inline) .popover button:hover { background: var(--dock-hover); }
+.node-toolbar:not(.inline) .popover button.on { background: rgba(123, 140, 255, 0.3); color: #fff; }
+
+.canvas.connecting, .canvas.connecting * { cursor: crosshair !important; }
+
+/* ---- Actions menu on a box: dark, roomy, shortcuts on the right ---- */
+.actions-menu .menu-list {
+  min-width: 280px;
+  padding: 6px;
+  background: var(--dock);
+  color: var(--dock-ink);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+}
+.actions-menu .menu-item { padding: 6px 12px 6px 8px; border-radius: 8px; font-weight: 500; }
+.actions-menu .menu-item:hover:not(.disabled) { background: var(--dock-hover); }
+.actions-menu .menu-item.disabled { color: rgba(241, 242, 245, 0.38); }
+.actions-menu .menu-shortcut { color: rgba(241, 242, 245, 0.55); }
+.actions-menu .menu-check { color: #9aa6ff; }
+.actions-menu .menu-sep { background: rgba(255, 255, 255, 0.14); margin: 4px 8px; }
+
+/* Round corner handle that resizes a claim box. */
+.sticky-resize.box-resize {
+  right: -8px;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--brand);
+}
+.sticky-resize.box-resize:hover { transform: scale(1.2); }
+@media (pointer: coarse) {
+  .sticky-resize.box-resize { width: 22px; height: 22px; right: -12px; bottom: -12px; }
+}
+
+/* Where dragged boxes will land beside a premise as co-premises. */
+.beside-bar {
+  position: absolute;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--brand);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent);
+  pointer-events: none;
+  z-index: 8;
+}
+.idea-drop-preview.beside-hint { background: var(--brand); color: #fff; white-space: nowrap; }

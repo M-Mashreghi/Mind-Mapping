@@ -183,9 +183,11 @@ try {
   await send('Input.dispatchMouseEvent',{type:'mouseReleased',...dropAt,button:'left',clickCount:1});
   const check=JSON.stringify(groupDrop);
   await until(()=>evaluate(`(()=>{const g=${check},e=window.argmapEditor;
-    return [g.first,g.second].every(id=>e.doc.get(id).parent===null && e.doc.get(id).stance==='reason' && !e.labels.has(id))
+    const moved=e.doc.get(g.first).parent, group=e.doc.get(moved);
+    return moved && moved!==g.id && group.parent===null && group.kind==='reason' && e.doc.get(g.second).parent===moved
+      && [g.first,g.second].every(id=>!e.labels.has(id)) && e.layout.boxes.has(moved)
       && e.doc.get(g.third).parent===g.id && e.layout.boxes.get(g.id).w<g.width;})()`));
-  console.log('Chrome passed: dragging two co-premises out shrinks a three-premise bracket');
+  console.log('Chrome passed: two co-premises dragged out stay together under their own bracket; the old bracket shrinks');
 
   const connectorPoint = await evaluate(`(() => {const path=document.querySelector('.edge-hit[data-node-id="${groupDrop.id}"]');
     const p=path.getPointAtLength(path.getTotalLength()*0.75).matrixTransform(path.getScreenCTM());

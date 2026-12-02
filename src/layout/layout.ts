@@ -170,6 +170,11 @@ export function layoutMap(nodes: MapNode[], measure: Measure, density: 'compact'
       boxes.set(r.id, { id: r.id, kind: 'sticky', x: (r.x ?? 0) - size.w / 2, y: r.y ?? 0, w: size.w, h: size.h });
       continue;
     }
+    if (isGroup(r)) {
+      // An unlinked co-premise group: its bracket's top-centre sits at (x, y).
+      placeGroup(r, (r.x ?? 0) - groupWidth(r) / 2, r.y ?? 0);
+      continue;
+    }
     if (r.kind !== 'claim') continue;
     const sw = claimWidth(r);
     placeClaim(r, (r.x ?? 0) - sw / 2, r.y ?? 0);
@@ -361,7 +366,7 @@ export function computeLabels(
     siblings.push(node.id);
     children.set(node.parent, siblings);
   }
-  const pending = nodes.filter(n => n.kind === 'claim' && !n.parent && n.stance).map(n => n.id);
+  const pending = nodes.filter(n => !n.parent && ((n.kind === 'claim' && n.stance) || isGroup(n))).map(n => n.id);
   while (pending.length) {
     const id = pending.pop()!;
     if (floating.has(id)) continue;

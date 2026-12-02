@@ -1,5 +1,7 @@
 # Argument Mapper
 
+Select a box to open its toolbar. Each button groups related settings behind a small arrow: fill and border, text size, text color, text style (bold, italic, underline, strikethrough), alignment and lists, then link, notes, a reaction and **Connect**, which draws an arrow to the next box you click. **⋯ Actions** lists everything else with its shortcut: add a reason (Alt+S), objection (Alt+O), child claim (Enter), co-premise (Tab) or parent claim (Shift+Enter), select or fold a branch, cut, copy and paste, copy and paste a style, make a claim implicit (Alt+T), detach (D) and delete. A sticky note gets a shorter toolbar with its color, text size, text color, text style, alignment and Connect.
+
 Click a connecting line, or the bracket above its premises, to open the line toolbar beside the point you clicked. Choose the arrowheads (none, toward the claim, toward the premise or both), pick a thickness preset or **Custom**, set the color and the solid, dashed or dotted pattern. Use the green and red **+** to add another reason or objection to the same claim, the two-arrow button to turn a reason into an objection (or reverse a free arrow), and **T** to write on the line. Opacity, group fill and border, and **Reset line style** are under **⋯**.
 
 Click the words on a line, such as “Because” or “But”, to open the text toolbar: font, size (XS to XL or a custom size), text color, and weight or italic. Click the words again, or double-click them, to edit the text. The styles are saved in the map and included in image and PDF exports.
@@ -19,13 +21,17 @@ nested rebuttals, then share the map with people on your network.
 
 **Move or detach a premise.** Drop a premise on empty canvas to unlink it. A free reason stays green and a free objection stays red, without a conclusion number or a line to its former conclusion. Drop it onto a claim to attach it again. To recover a box previously turned into a conclusion by version 0.5.1, select it and choose **Workspace → Build → Make unlinked reason**. Its children move with it and the original bracket resizes. Hold Shift while releasing to keep the premise attached. Undo restores its previous position and relationship.
 
+**Resize a box.** Select a claim and drag the round handle at its bottom-right corner. The text wraps inside the new width, and the box stays centered over its branch. Double-click the handle, or choose **Actions → Fit box to its text**, to size it to its text again.
+
+**Put boxes side by side or one under another.** Drag a box onto another box: drop it on the middle to make it a reason under that box, or on the left or right edge of a premise to make it a co-premise beside it. A blue bar shows which side it will join before you let go.
+
 **Switch sides.** Hover over a premise and click its green + or red − switch. With several co-premises this changes only the hovered premise. Hover over the group's bracket to switch the whole group.
 
 ### Work with several boxes
 
 Choose **Select (V)** and drag from empty canvas to draw a selection rectangle around claims and sticky notes. Shift-drag another rectangle to extend the selection, or Shift-click a box to toggle it. Escape cancels a rectangle in progress. Use **Pan (H)** to drag the canvas.
 
-- Drag any selected box to move the selection together. Release on empty canvas to unlink the selected premises together. They retain their colors, spacing and children, and the old bracket shrinks to the remaining premises. Hold **Shift while releasing** to move them while keeping the old links, or use **Detach** on the selection toolbar.
+- Drag any selected box to move the selection together. Release on empty canvas to unlink the selected premises together. Co-premises from the same bracket stay together under a bracket of their own, with their colors and children, and the old bracket shrinks to the remaining premises. Drag a bracket to empty canvas to unlink its whole group, and drop it on a claim to attach the group there. Hold **Shift while releasing** to move them while keeping the old links, or use **Detach** on the selection toolbar.
 - Drop the selection on another claim or bracket to attach branches there. To join two already selected pieces, choose the destination in **Join to…**. A selected parent carries its descendants with it.
 - **Delete**, copy, cut and paste operate on the selection. Dashed links between copied boxes are included. Use Undo to reverse a grouped edit.
 - Right-click a reason or objection and choose **Make Ultimate Conclusion** to make it a top-level conclusion with its existing subtree. On a bracket with multiple co-premises, the same action creates a new conclusion above that group. **Detach** leaves a floating colored premise.

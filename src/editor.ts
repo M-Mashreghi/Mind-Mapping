@@ -29,7 +29,7 @@ export function parseAddress(input: string): { httpBase: string; wsBase: string;
   return { httpBase, wsBase, code };
 }
 import { parseMapFile, serialize, FILE_EXTENSION } from './model/file';
-import { layoutMap, LayoutResult, Size, computeLabels } from './layout/layout';
+import { layoutMap, LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
 import { platform } from './platform/platform';
 
 export interface View {
@@ -62,6 +62,10 @@ export class Editor {
   presentation: { steps: string[]; index: number; fullScreen: boolean } | null = null;
   /** The reason or objection whose line label is being written. */
   labelEditing: string | null = null;
+  /** A box being resized from its corner handle, before the new size is saved. */
+  resizePreview: { id: string; w: number; h: number } | null = null;
+  /** Waiting for a click on the box that a new arrow from the selected box should reach. */
+  connecting = false;
   view: View = { zoom: 1, x: 0, y: 0 };
   viewport = { w: 1000, h: 700 };
   showGrid = true;
@@ -194,7 +198,11 @@ export class Editor {
   get layout(): LayoutResult {
     if (!this.layoutCache || this.layoutVersion === -1) {
       const theme = this.doc.theme;
-      this.layoutCache = layoutMap(this.doc.all(), (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()));
+      // While a box's corner is dragged, lay the map out at the new size so its
+      // co-premises, bracket and line make room as it grows.
+      const p = this.resizePreview;
+      const nodes = p ? this.doc.all().map((n) => (n.id === p.id ? { ...n, w: p.w, h: p.h } : n)) : this.doc.all();
+      this.layoutCache = layoutMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()));
       this.layoutVersion = this.version;
     }
     return this.layoutCache;
@@ -648,6 +656,7 @@ export class Editor {
     if (this.readOnly) return this.flashReadOnly();
     this.withPrimary((id) => {
       const n = this.doc.get(id);
+      if (isGroup(n) && !n!.parent) return this.doc.addPremise(id);
       const claim = isGroup(n) ? n!.parent! : id;
       return this.doc.addGroup(claim, 'reason')?.premiseId ?? null;
     });
@@ -657,6 +666,7 @@ export class Editor {
     if (this.readOnly) return this.flashReadOnly();
     this.withPrimary((id) => {
       const n = this.doc.get(id);
+      if (isGroup(n) && !n!.parent) return this.doc.addPremise(id);
       const claim = isGroup(n) ? n!.parent! : id;
       return this.doc.addGroup(claim, 'objection')?.premiseId ?? null;
     });
@@ -739,13 +749,42 @@ export class Editor {
     this.commitEditing();
     const boxes = this.layout.boxes;
     const ids = this.doc.selectionRoots(this.selection);
-    this.doc.transact(() => {
-      for (const id of ids) {
-        const b = boxes.get(id);
-        if (!b) continue;
-        this.doc.detach(id, b.x + b.w / 2 + 40, b.y + 40);
+    this.doc.transact(() => this.unlink(ids, boxes, 40, 40));
+  }
+
+  /**
+   * Unlink premises from their claims, moved by (ddx, ddy). Co-premises that leave one
+   * group together stay together as one group, and a dragged bracket takes its whole
+   * group along. Returns the ids that were unlinked.
+   */
+  private unlink(ids: string[], boxes: Map<string, Box>, ddx: number, ddy: number): Set<string> {
+    const done = new Set<string>();
+    const byGroup = new Map<string, string[]>();
+    for (const id of ids) {
+      const n = this.doc.get(id);
+      if (isGroup(n) && n!.parent) byGroup.set(id, this.doc.children(id).map((p) => p.id));
+    }
+    for (const id of ids) {
+      const n = this.doc.get(id);
+      if (!isClaim(n) || !n!.parent || byGroup.has(n!.parent) && ids.includes(n!.parent)) continue;
+      byGroup.set(n!.parent, [...(byGroup.get(n!.parent) ?? []), id]);
+    }
+    for (const [groupId, premises] of byGroup) {
+      if (premises.length === 1 && !ids.includes(groupId)) {
+        const b = boxes.get(premises[0]);
+        if (b && this.doc.detach(premises[0], b.x + b.w / 2 + ddx, b.y + ddy)) done.add(premises[0]);
+        continue;
       }
-    });
+      const rects = premises.map((p) => boxes.get(p)).filter((b): b is Box => !!b);
+      if (!rects.length) continue;
+      const minX = Math.min(...rects.map((b) => b.x)), maxX = Math.max(...rects.map((b) => b.x + b.w));
+      const top = Math.min(...rects.map((b) => b.y)) - LAYOUT.groupPad - LAYOUT.groupLabel;
+      if (this.doc.detachTogether(premises, (minX + maxX) / 2 + ddx, top + ddy)) {
+        premises.forEach((p) => done.add(p));
+        done.add(groupId);
+      }
+    }
+    return done;
   }
 
   resetPosition(): void {
@@ -919,6 +958,38 @@ export class Editor {
     return true;
   }
 
+  /**
+   * Which side of a premise the dragged boxes would join as co-premises, from where the
+   * pointer is across it (0 = left edge, 1 = right edge). Only the outer quarter on
+   * each side counts; the middle makes a reason under the box as before.
+   */
+  besideSide(ids: string[], targetId: string, across: number): 'before' | 'after' | undefined {
+    if (this.readOnly || (across > 0.25 && across < 0.75)) return undefined;
+    const target = this.doc.get(targetId);
+    const group = this.doc.get(target?.parent);
+    if (target?.kind !== 'claim' || !group || !isGroup(group)) return undefined;
+    const roots = this.doc.selectionRoots(ids);
+    if (!roots.length || roots.includes(targetId)) return undefined;
+    if (!roots.every((id) => this.doc.get(id)?.kind === 'claim' && (this.doc.get(id)?.parent === group.id || this.doc.canMove(id, group.id)))) return undefined;
+    return across <= 0.25 ? 'before' : 'after';
+  }
+
+  /** Put the boxes into a premise's group, right before or after it, as co-premises. */
+  placeBeside(ids: string[], targetId: string, side: 'before' | 'after'): void {
+    if (this.readOnly) return this.flashReadOnly();
+    const groupId = this.doc.get(targetId)?.parent;
+    if (!groupId || !this.besideSide(ids, targetId, side === 'before' ? 0 : 1)) return;
+    const roots = this.doc.selectionRoots(ids);
+    this.doc.transact(() => {
+      for (const id of roots) if (this.doc.get(id)?.parent !== groupId) this.doc.move(id, groupId);
+      const rest = this.doc.children(groupId).filter((n) => !roots.includes(n.id));
+      const at = rest.findIndex((n) => n.id === targetId) + (side === 'after' ? 1 : 0);
+      const order = [...rest.slice(0, at).map((n) => n.id), ...roots, ...rest.slice(at).map((n) => n.id)];
+      order.forEach((id, i) => this.doc.update(id, { order: i + 1, dx: undefined, dy: undefined }));
+    });
+    this.select(roots);
+  }
+
   drop(ids: string[], targetId: string | null, ddx: number, ddy: number, detachOnBlank = false): void {
     if (this.readOnly) return this.flashReadOnly();
     ids = this.doc.selectionRoots(ids);
@@ -929,11 +1000,8 @@ export class Editor {
     // Keep all drop coordinates from the same layout, even when detaching siblings.
     const boxes = this.layout.boxes;
     this.doc.transact(() => {
-      for (const id of ids) {
-        const box = boxes.get(id);
-        if (!targetId && detachOnBlank && box && this.doc.detach(id, box.x + box.w / 2 + ddx, box.y + ddy)) continue;
-        this.doc.nudge(id, ddx, ddy);
-      }
+      const unlinked = !targetId && detachOnBlank ? this.unlink(ids, boxes, ddx, ddy) : new Set<string>();
+      for (const id of ids) if (!unlinked.has(id)) this.doc.nudge(id, ddx, ddy);
     });
   }
 
@@ -1234,6 +1302,21 @@ export class Editor {
   }
 
   /** Alt+Click: connect the selected node to another node. */
+  /** Start drawing an arrow from the selected box: the next box clicked is its end. */
+  startConnecting(): void {
+    if (this.readOnly) return this.flashReadOnly();
+    if (!this.primary) return;
+    this.connecting = !this.connecting;
+    if (this.connecting) this.flash('Click the box the arrow should point to. Esc cancels.');
+    this.emit();
+  }
+
+  stopConnecting(): void {
+    if (!this.connecting) return;
+    this.connecting = false;
+    this.emit();
+  }
+
   connectTo(targetId: string): void {
     if (this.readOnly) return this.flashReadOnly();
     const from = this.primary;
@@ -1408,6 +1491,29 @@ export class Editor {
     this.doc.undo.stopCapturing();
     this.doc.resizeSticky(id, w, h);
     this.doc.undo.stopCapturing();
+  }
+
+  /** Resize a claim box from its corner handle; null fits it to its text again. */
+  resizeClaim(id: string, size: { w: number; h: number } | null): void {
+    if (this.readOnly) return this.flashReadOnly();
+    this.doc.undo.stopCapturing();
+    this.doc.resizeClaim(id, size);
+    this.doc.undo.stopCapturing();
+  }
+
+  /** Show a box's size while its corner handle is dragged, so the buttons around it follow. */
+  setResizePreview(preview: { id: string; w: number; h: number } | null): void {
+    this.resizePreview = preview;
+    this.layoutVersion = -1;
+    this.emit();
+  }
+
+  /** Fit the selected boxes to their text again. */
+  resetSize(): void {
+    if (this.readOnly) return this.flashReadOnly();
+    this.doc.transact(() => {
+      for (const id of this.selection) if (this.doc.get(id)?.kind === 'claim') this.doc.resizeClaim(id, null);
+    });
   }
 
   setTool(tool: 'select' | 'pan'): void {
