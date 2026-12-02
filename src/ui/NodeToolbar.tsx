@@ -8,7 +8,7 @@ import { Emoji } from './Emoji';
 type Pop = 'fill' | 'border' | 'color' | 'size' | 'react' | null;
 
 /** Floating toolbar above the selected box: colours, text style, notes, link. */
-export function NodeToolbar({ editor, onMore }: { editor: Editor; onMore: (x: number, y: number) => void }) {
+export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore: (x: number, y: number) => void; /** Laid out in a panel (phones) instead of floating over the box. */ inline?: boolean }) {
   const [pop, setPop] = useState<Pop>(null);
   const close = useCallback(() => setPop(null), []);
   const ref = useDismiss(pop !== null, close);
@@ -53,8 +53,8 @@ export function NodeToolbar({ editor, onMore }: { editor: Editor; onMore: (x: nu
         ref.current = el;
         measured.current = el;
       }}
-      className={`node-toolbar${below ? ' below' : ''}`}
-      style={below ? { left, top: (box.y + box.h) * zoom + y + 12 } : { left, top }}
+      className={inline ? 'node-toolbar inline' : `node-toolbar${below ? ' below' : ''}`}
+      style={inline ? undefined : below ? { left, top: (box.y + box.h) * zoom + y + 12 } : { left, top }}
       role="toolbar"
       aria-label="Box style"
       onPointerDown={(e) => e.stopPropagation()}
@@ -127,11 +127,11 @@ export function NodeToolbar({ editor, onMore }: { editor: Editor; onMore: (x: nu
           ) : null}
         </div>
       ) : null}
-      <span className="tb-sep" />
-      <button title="More actions" aria-label="More actions" onClick={(e) => {
+      {inline ? null : <span className="tb-sep" />}
+      {inline ? null : <button title="More actions" aria-label="More actions" onClick={(e) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
         onMore(r.left, r.bottom + 4);
-      }}>···</button>
+      }}>···</button>}
     </div>
   );
 }

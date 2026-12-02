@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Editor } from './editor';
 import { domMeasure } from './layout/measure';
 import { canvasContextMenu, cmd, commandForKey, nodeContextMenu } from './commands';
@@ -15,6 +15,8 @@ import { ThemePanel } from './ui/ThemePanel';
 import { ShareDialog, RequestRow } from './ui/ShareDialog';
 import { DriveDialog } from './ui/DriveDialog';
 import { isClaim } from './model/types';
+import { platform } from './platform/platform';
+import { MenuSheet, MobileActionBar, MobileTopBar, Sheet, SheetMenu, useIsMobile } from './ui/Mobile';
 
 /** The small bar at the bottom of a presentation: back, where you are, next, done. */
 function PresentBar({ editor }: { editor: Editor }) {
@@ -49,6 +51,9 @@ export function App() {
   const [menu, setMenu] = useState<{ kind: 'node' | 'canvas'; x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<'shortcuts' | 'about' | 'theme' | 'history' | 'share' | 'drive' | null>(editor.pendingJoin ? 'share' : null);
   const [workspace,setWorkspace]=useState(false);
+  const mobile = useIsMobile();
+  const [sheet, setSheet] = useState<'menu' | 'style' | null>(null);
+  const closeSheet = useCallback(() => setSheet(null), []);
   useEffect(() => {
     const locate = () => {
       const id = new URLSearchParams(location.hash.slice(1)).get('node');
@@ -203,6 +208,31 @@ export function App() {
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
+  // Android back button: close whatever is on top, step out of typing or selection, then leave.
+  const back = useRef<() => boolean>(() => false);
+  back.current = () => {
+    if (menu) setMenu(null);
+    else if (sheet) setSheet(null);
+    else if (dialog) setDialog(null);
+    else if (editor.presentation) editor.stopPresentation();
+    else if (editor.editing) editor.commitEditing();
+    else if (editor.find) editor.closeFind();
+    else if (workspace) setWorkspace(false);
+    else if (editor.notesOpen) editor.toggleNotes(false);
+    else if (editor.selection.length) editor.clearSelection();
+    else return false;
+    return true;
+  };
+  useEffect(() => {
+    if (platform.kind !== 'mobile') return;
+    let remove: (() => void) | undefined;
+    let gone = false;
+    void import('@capacitor/app').then(({ App: NativeApp }) => NativeApp.addListener('backButton', () => {
+      if (!back.current()) void NativeApp.minimizeApp();
+    })).then((h) => { if (gone) void h.remove(); else remove = () => void h.remove(); });
+    return () => { gone = true; remove?.(); };
+  }, []);
+
   const zoomPct = Math.round(editor.view.zoom * 100);
   const presenting = editor.presentation;
 
@@ -212,8 +242,8 @@ export function App() {
   }, [editor.appearance]);
 
   return (
-    <div className={`app${presenting ? ' presenting' : ''}`}>
-      {presenting ? null : <MenuBar editor={editor} />}
+    <div className={`app${presenting ? ' presenting' : ''}${mobile ? ' mobile' : ''}`}>
+      {presenting ? null : mobile ? <MobileTopBar editor={editor} onMenu={() => setSheet('menu')} /> : <MenuBar editor={editor} />}
       <div className="workspace">
       <main className="stage">
         <Canvas editor={editor} onContextMenu={(kind, x, y) => setMenu({ kind, x, y })} />
@@ -221,8 +251,8 @@ export function App() {
           <PresentBar editor={editor} />
         ) : (
           <>
-        <AddHandles editor={editor} />
-        {editor.selection.length > 1 && <div className="multi-selection" role="toolbar" aria-label="Selected boxes">
+        {mobile ? null : <AddHandles editor={editor} />}
+        {editor.selection.length > 1 && !mobile && <div className="multi-selection" role="toolbar" aria-label="Selected boxes">
           <strong>{editor.selection.length} selected</strong>
           {!editor.readOnly && <>
             <button onClick={()=>editor.detach()} disabled={!editor.selection.some(id=>{const n=editor.doc.get(id);return n?.kind==='claim' && n.parent;})}>Detach</button>
@@ -242,12 +272,12 @@ export function App() {
           </>}
           <button onClick={()=>editor.clearSelection()} aria-label="Clear selection">×</button>
         </div>}
-        <NodeToolbar editor={editor} onMore={(x, y) => setMenu({ kind: 'node', x, y })} />
+        {mobile ? null : <NodeToolbar editor={editor} onMore={(x, y) => setMenu({ kind: 'node', x, y })} />}
         {editor.find ? <FindBar editor={editor} /> : null}
 
-        <Dock editor={editor} />
+        {mobile ? null : <Dock editor={editor} />}
 
-        <div className="corner-tools"><div className="pill"><button style={{width:'auto',padding:'0 10px'}} aria-expanded={workspace} onClick={()=>setWorkspace(!workspace)}>Workspace</button></div>
+        {mobile ? null : <div className="corner-tools"><div className="pill"><button style={{width:'auto',padding:'0 10px'}} aria-expanded={workspace} onClick={()=>setWorkspace(!workspace)}>Workspace</button></div>
           <div className="pill" role="toolbar" aria-label="Zoom">
             <button onClick={() => editor.zoomAt(1 / 1.2)} title="Zoom out (Ctrl+-)" aria-label="Zoom out">
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
@@ -268,7 +298,7 @@ export function App() {
           <div className="pill" role="toolbar" aria-label="Help">
             <button onClick={() => setDialog('shortcuts')} title="Keyboard shortcuts (Ctrl+/)" aria-label="Help">?</button>
           </div>
-        </div>
+        </div>}
           </>
         )}
 
@@ -276,11 +306,26 @@ export function App() {
           <div className={`toast toast-${editor.message.kind}`} role="status">{editor.message.text}</div>
         ) : null}
       </main>
+      {mobile && !presenting ? (
+        <MobileActionBar editor={editor} onMore={() => setMenu({ kind: editor.selection.length ? 'node' : 'canvas', x: 0, y: 0 })}
+          onStyle={() => setSheet('style')} onOutline={() => setWorkspace(true)} />
+      ) : null}
       {workspace && !presenting && <ArgumentWorkspace editor={editor} close={()=>setWorkspace(false)}/>}
       {editor.notesOpen && !presenting ? <NotesPanel editor={editor} /> : null}
       </div>
 
-      {menu ? (
+      {menu && mobile ? (
+        <Sheet onClose={closeMenu} title={menu.kind === 'node' ? (editor.selection.length > 1 ? `${editor.selection.length} boxes` : editor.doc.get(editor.primary)?.text?.split('\n')[0]?.slice(0, 60) || 'Box') : editor.doc.title}>
+          <SheetMenu editor={editor} items={menu.kind === 'node' ? nodeContextMenu : canvasContextMenu} onDone={closeMenu} />
+        </Sheet>
+      ) : null}
+      {sheet === 'menu' ? <MenuSheet editor={editor} onClose={closeSheet} /> : null}
+      {sheet === 'style' ? (
+        <Sheet onClose={closeSheet} title="Style" className="style-sheet">
+          <NodeToolbar editor={editor} inline onMore={() => {}} />
+        </Sheet>
+      ) : null}
+      {menu && !mobile ? (
         <ContextMenu
           editor={editor}
           items={menu.kind === 'node' ? nodeContextMenu : canvasContextMenu}
