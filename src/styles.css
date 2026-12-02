@@ -3096,3 +3096,39 @@ img.emoji {
   z-index: 8;
 }
 .idea-drop-preview.beside-hint { background: var(--brand); color: #fff; white-space: nowrap; }
+
+/* ---- A selected line and its bracket glow in their own colour (no box around them) ---- */
+.edge-halo {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+  opacity: 0.28;
+  pointer-events: none;
+}
+.edge-halo-reason { stroke: var(--reason-line, #2f9e44); }
+.edge-halo-objection { stroke: var(--objection-line, #e03131); }
+.group.selected {
+  outline: 0;
+  box-shadow: none;
+}
+.group.selected::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 0;
+  height: 14px;
+  border: 8px solid var(--reason-line, #2f9e44);
+  border-bottom: 0;
+  border-radius: 13px 13px 0 0;
+  opacity: 0.28;
+  pointer-events: none;
+}
+.group-objection.selected::after { border-color: var(--objection-line, #e03131); }
+.group.custom-bracket.selected::after { display: block; }
+
+/* The + buttons on the line toolbar: a green one for a reason, a red one for an objection. */
+.line-toolbar > button.lt-add-reason { color: #51cf66; }
+.line-toolbar > button.lt-add-objection { color: #ff6b6b; }
+.line-toolbar > button.lt-add-reason:hover { background: rgba(81, 207, 102, 0.16); }
+.line-toolbar > button.lt-add-objection:hover { background: rgba(255, 107, 107, 0.16); }

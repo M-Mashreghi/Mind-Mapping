@@ -964,14 +964,35 @@ export class Editor {
    * each side counts; the middle makes a reason under the box as before.
    */
   besideSide(ids: string[], targetId: string, across: number): 'before' | 'after' | undefined {
-    if (this.readOnly || (across > 0.25 && across < 0.75)) return undefined;
+    if (this.readOnly || (across > 0.35 && across < 0.65)) return undefined;
     const target = this.doc.get(targetId);
     const group = this.doc.get(target?.parent);
     if (target?.kind !== 'claim' || !group || !isGroup(group)) return undefined;
     const roots = this.doc.selectionRoots(ids);
     if (!roots.length || roots.includes(targetId)) return undefined;
     if (!roots.every((id) => this.doc.get(id)?.kind === 'claim' && (this.doc.get(id)?.parent === group.id || this.doc.canMove(id, group.id)))) return undefined;
-    return across <= 0.25 ? 'before' : 'after';
+    return across <= 0.35 ? 'before' : 'after';
+  }
+
+  /**
+   * Where a drop at map point (x, y) would land beside a premise: on the outer part of
+   * the box itself, or in the empty space just left or right of it, level with it.
+   */
+  besideTarget(ids: string[], x: number, y: number, exclude: Set<string>): { id: string; side: 'before' | 'after' } | undefined {
+    const reach = 110;
+    let best: { id: string; side: 'before' | 'after'; dist: number } | undefined;
+    for (const b of this.layout.boxes.values()) {
+      if (b.kind !== 'claim' || exclude.has(b.id)) continue;
+      if (y < b.y - 16 || y > b.y + b.h + 16 || x < b.x - reach || x > b.x + b.w + reach) continue;
+      const inside = x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+      const across = (x - b.x) / b.w;
+      if (inside && across > 0.35 && across < 0.65) return undefined; // the middle of a box: a reason under it
+      const side = this.besideSide(ids, b.id, across < 0.5 ? 0 : 1);
+      if (!side) continue;
+      const dist = inside ? 0 : x < b.x ? b.x - x : x - (b.x + b.w);
+      if (!best || dist < best.dist) best = { id: b.id, side, dist };
+    }
+    return best && { id: best.id, side: best.side };
   }
 
   /** Put the boxes into a premise's group, right before or after it, as co-premises. */

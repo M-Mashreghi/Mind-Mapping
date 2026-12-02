@@ -304,9 +304,10 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const m = editor.screenToMap(p.x, p.y);
     const hit = hitTest(layout, m.x, m.y, d.moving, true);
     d.target = hit && d.ids.some((id) => doc.canMove(id, hit.id)) ? hit.id : null;
-    d.side = hit ? editor.besideSide(d.ids, hit.id, (m.x - hit.x) / hit.w) : undefined;
-    if (d.side) d.target = hit!.id;
-    d.detachHint = !hit && !e.shiftKey && d.ids.some(id => { const n = doc.get(id); return n?.kind === 'claim' && n.parent; });
+    const beside = editor.besideTarget(d.ids, m.x, m.y, d.moving);
+    d.side = beside?.side;
+    if (beside) d.target = beside.id;
+    d.detachHint = !hit && !beside && !e.shiftKey && d.ids.some(id => { const n = doc.get(id); return n?.kind === 'claim' && n.parent; });
     setDrag({ ...d });
   };
 
@@ -345,8 +346,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const point = local(e);
     const mapPoint = editor.screenToMap(point.x, point.y);
     const hit = hitTest(layout, mapPoint.x, mapPoint.y, d.moving, true);
-    const side = hit ? editor.besideSide(d.ids, hit.id, (mapPoint.x - hit.x) / hit.w) : undefined;
-    if (hit && side) { editor.placeBeside(d.ids, hit.id, side); return; }
+    const beside = editor.besideTarget(d.ids, mapPoint.x, mapPoint.y, d.moving);
+    if (beside) { editor.placeBeside(d.ids, beside.id, beside.side); return; }
     const target = hit && d.ids.some(id => doc.canMove(id, hit.id)) ? hit.id : null;
     editor.drop(d.ids, target, (e.clientX - d.startX) / view.zoom, (e.clientY - d.startY) / view.zoom, !hit && !e.shiftKey);
   };
@@ -459,7 +460,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
             return arrowOf(c, 'none') !== 'none' ? <ArrowMarker key={`m-${edge.from}`} id={`arrow-${edge.from}`} style={c} /> : null;
           })}
           {layout.edges.map((edge) => (
-            <EdgePath connector={nodes.get(edge.from)?.connector} key={edge.from} edge={edge} lineStyle={theme.lineStyle} from={offsetFor(edge.from)} to={offsetFor(edge.to)} />
+            <EdgePath connector={nodes.get(edge.from)?.connector} key={edge.from} edge={edge} lineStyle={theme.lineStyle} from={offsetFor(edge.from)} to={offsetFor(edge.to)} selected={selected.has(edge.from)} />
           ))}
           {layout.edges.map((edge) => (
             <EdgePath key={`hit-${edge.from}`} hit edge={edge} lineStyle={theme.lineStyle} from={offsetFor(edge.from)} to={offsetFor(edge.to)} />
@@ -625,7 +626,7 @@ export function edgePath(x1: number, y1: number, x2: number, y2: number, style: 
   return `M${x1} ${y1} C${x1} ${my} ${x2} ${my} ${x2} ${y2}`;
 }
 
-function EdgePath({ edge, from, to, lineStyle, hit, connector }: { connector?: ConnectorStyle; edge: Edge; from: Off; to: Off; lineStyle: LineStyle; hit?: boolean }) {
+function EdgePath({ edge, from, to, lineStyle, hit, connector, selected }: { connector?: ConnectorStyle; edge: Edge; from: Off; to: Off; lineStyle: LineStyle; hit?: boolean; selected?: boolean }) {
   const x1 = edge.x1 + from.dx, y1 = edge.y1 + from.dy;
   const x2 = edge.x2 + to.dx, y2 = edge.y2 + to.dy;
   const d = edgePath(x1, y1, x2, y2, lineStyle);
@@ -633,8 +634,10 @@ function EdgePath({ edge, from, to, lineStyle, hit, connector }: { connector?: C
   if (hit) return <path className="edge-hit" data-node-id={edge.from} d={d} />;
   const arrow: ArrowMode = arrowOf(connector, 'none');
   const marker = `url(#arrow-${edge.from})`;
-  return <path className={`edge edge-${edge.kind}`} style={connectorStroke(connector)} data-edge={edge.from} d={d}
+  const line = <path className={`edge edge-${edge.kind}`} style={connectorStroke(connector)} data-edge={edge.from} d={d}
     markerEnd={arrow === 'end' || arrow === 'both' ? marker : undefined} markerStart={arrow === 'start' || arrow === 'both' ? marker : undefined} />;
+  // A selected line glows in its own colour, so it is plain which line was picked.
+  return selected ? <g><path className={`edge-halo edge-halo-${edge.kind}`} d={d} />{line}</g> : line;
 }
 
 function EdgeLabel({ id, kind, x, y, text, own, editing, selected, focused, style, onFocusLabel, editor }: {
