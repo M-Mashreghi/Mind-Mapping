@@ -8,6 +8,7 @@
  */
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
+import { LocalInterface, localInterfaces, rankAddresses } from './net';
 
 export interface Me {
   name: string;
@@ -70,7 +71,16 @@ export interface Mdns {
   find(opts: { type: string }): MdnsBrowser;
 }
 
-const ipv4 = (s: MdnsService) => (s.addresses ?? []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a)) ?? s.host ?? '';
+/**
+ * Every IPv4 address a service was announced with, the ones most likely to work from here
+ * first. A laptop announces its Wi-Fi address next to WSL, VirtualBox, VPN… addresses, and
+ * picking one of those is why two laptops on the same Wi-Fi could not see each other.
+ */
+const candidates = (s: MdnsService, locals: LocalInterface[]) => {
+  const list = rankAddresses(s.addresses ?? [], locals);
+  if (!list.length && s.host && /^\d+\.\d+\.\d+\.\d+$/.test(s.host)) list.push(s.host);
+  return list;
+};
 const txt = (s: MdnsService, k: string) => String((s.txt as Record<string, unknown> | undefined)?.[k] ?? '');
 const clean = (s: unknown, max: number) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
 
@@ -85,11 +95,19 @@ export class LanPresence extends EventEmitter {
   private timer: ReturnType<typeof setInterval> | null = null;
   private tick = 0;
   private last = '';
+  /** The address that actually answered, for each shared map (by name and port). */
+  private working = new Map<string, string>();
+  private locals: LocalInterface[] = [];
   /** Our own shared map, hidden from our own list. */
   ownHost: { port: number; addresses: string[] } | null = null;
 
-  constructor(private mdns: Mdns, private fetchImpl: typeof fetch = fetch) {
+  constructor(
+    private mdns: Mdns,
+    private fetchImpl: typeof fetch = fetch,
+    private interfaces: () => LocalInterface[] = () => localInterfaces(),
+  ) {
     super();
+    this.locals = this.interfaces();
   }
 
   /** Open the inbox and start watching the network. */
@@ -154,9 +172,10 @@ export class LanPresence extends EventEmitter {
     const own = this.ownHost;
     const hosts = new Map<string, NearbyHost>();
     for (const s of this.hostsBrowser?.services ?? []) {
-      const address = ipv4(s);
-      if (!address) continue;
-      if (own && s.port === own.port && (own.addresses.includes(address) || address.startsWith('127.'))) continue;
+      const list = candidates(s, this.locals);
+      if (!list.length) continue;
+      if (own && s.port === own.port && list.some((a) => own.addresses.includes(a) || a.startsWith('127.'))) continue;
+      const address = this.working.get(`${s.name}|${s.port}`) ?? list[0];
       const key = `${address}:${s.port}`;
       hosts.set(key, {
         name: s.name,
@@ -170,7 +189,7 @@ export class LanPresence extends EventEmitter {
     const people = new Map<string, NearbyPerson>();
     for (const s of this.peopleBrowser?.services ?? []) {
       const deviceId = txt(s, 'id');
-      const address = ipv4(s);
+      const address = candidates(s, this.locals)[0];
       if (!deviceId || !address || deviceId === this.me?.deviceId) continue;
       people.set(deviceId, { deviceId, name: txt(s, 'name') || s.name, color: txt(s, 'color'), address, port: s.port });
     }
@@ -195,35 +214,61 @@ export class LanPresence extends EventEmitter {
         /* ignore */
       }
     }
-    const hosts = this.nearby().hosts;
+    if (this.tick % 15 === 1) this.locals = this.interfaces();
+    const own = this.ownHost;
+    const services = (this.hostsBrowser?.services ?? []).filter((s) => !(own && s.port === own.port && (s.addresses ?? []).some((a) => own.addresses.includes(a))));
     await Promise.all(
-      hosts.map(async (h) => {
-        const key = `${h.address}:${h.port}`;
-        try {
-          const res = await this.fetchImpl(`http://${key}/api/info`, { signal: AbortSignal.timeout(2500) });
-          const body = (await res.json()) as { people?: number };
-          if (typeof body.people === 'number') this.counts.set(key, body.people);
-        } catch {
-          this.counts.delete(key);
-        }
+      services.map(async (s) => {
+        // Ask every address the map was announced with, and keep the best one that answers.
+        const list = candidates(s, this.locals);
+        const answers = await Promise.all(list.map((a) => this.info(`${a}:${s.port}`)));
+        const i = answers.findIndex((x) => x !== undefined);
+        const id = `${s.name}|${s.port}`;
+        for (const a of list) this.counts.delete(`${a}:${s.port}`);
+        if (i < 0) return void this.working.delete(id);
+        this.working.set(id, list[i]);
+        const people = answers[i];
+        if (typeof people === 'number') this.counts.set(`${list[i]}:${s.port}`, people);
       }),
     );
     this.changed();
   }
 
-  /** Send someone an invitation to the map we are sharing. */
-  async invite(person: { address: string; port: number }, inv: { from: string; fromColor: string; title: string; port: number; role: 'edit' | 'view'; invite: string }): Promise<void> {
-    let res: Response;
+  /** How many people a shared map has; null when it answered without a count, undefined when it did not answer. */
+  private async info(key: string): Promise<number | null | undefined> {
     try {
-      res = await this.fetchImpl(`http://${person.address}:${person.port}/invite`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inv),
-        signal: AbortSignal.timeout(4000),
-      });
+      const res = await this.fetchImpl(`http://${key}/api/info`, { signal: AbortSignal.timeout(2500) });
+      const body = (await res.json()) as { people?: number };
+      return typeof body.people === 'number' ? body.people : null;
     } catch {
-      throw new Error('Could not reach them. They may have closed the app.');
+      return undefined;
     }
+  }
+
+  /** Send someone an invitation to the map we are sharing. */
+  async invite(
+    person: { address: string; port: number; deviceId?: string },
+    inv: { from: string; fromColor: string; title: string; port: number; role: 'edit' | 'view'; invite: string },
+  ): Promise<void> {
+    // Try every address they announced, best first, not only the first one.
+    const svc = person.deviceId ? this.peopleBrowser?.services.find((s) => txt(s, 'id') === person.deviceId && s.port === person.port) : undefined;
+    const list = svc ? candidates(svc, this.locals) : [];
+    if (!list.includes(person.address)) list.unshift(person.address);
+    let res: Response | null = null;
+    for (const address of list) {
+      try {
+        res = await this.fetchImpl(`http://${address}:${person.port}/invite`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(inv),
+          signal: AbortSignal.timeout(list.length > 1 ? 2500 : 4000),
+        });
+        break;
+      } catch {
+        /* try the next address */
+      }
+    }
+    if (!res) throw new Error('Could not reach them. They may have closed the app, or a firewall on their computer is blocking Argument Mapper.');
     if (!res.ok) throw new Error('They could not be invited right now.');
   }
 

@@ -6,6 +6,8 @@ import { Bonjour, Service } from 'bonjour-service';
 import { CollabServer, TrustStore, TrustedPerson } from './collab-server';
 import { LanPresence, Mdns } from './lan-presence';
 import { GoogleDrive } from './google-drive';
+import { multicastInterface } from './net';
+import { allowThroughFirewall, firewallStatus } from './firewall';
 import googleClient from './google-client.json';
 
 /** Filled in at build time from the GOOGLE_CLIENT_SECRET environment variable (see scripts/build-electron.mjs). */
@@ -261,7 +263,12 @@ const trustStore: TrustStore = {
 let bonjour: Bonjour | null = null;
 
 function getBonjour(): Bonjour {
-  bonjour = bonjour ?? new Bonjour();
+  if (!bonjour) {
+    // With Wi-Fi next to WSL / VirtualBox / VPN adapters, send mDNS on the Wi-Fi one,
+    // not wherever the system happens to route multicast.
+    const iface = multicastInterface();
+    bonjour = new Bonjour(iface ? ({ interface: iface, bind: '0.0.0.0' } as object) : undefined);
+  }
   return bonjour;
 }
 
@@ -316,6 +323,10 @@ ipcMain.handle('collab:discover', async () => {
   if (!p.nearby().hosts.length) await new Promise((r) => setTimeout(r, 2000));
   return p.nearby().hosts;
 });
+
+/** Windows Firewall: is the app allowed in on every network, and let it in. */
+ipcMain.handle('net:firewallStatus', () => firewallStatus());
+ipcMain.handle('net:allowFirewall', () => allowThroughFirewall());
 
 // ------------------------------------------------------ people on the network
 

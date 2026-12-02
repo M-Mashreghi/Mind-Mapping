@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('argmapDesktop', {
     ipcRenderer.removeAllListeners('lan:invitation');
     ipcRenderer.on('lan:invitation', (_e, inv) => handler(inv));
   },
+  firewallStatus: () => ipcRenderer.invoke('net:firewallStatus'),
+  allowFirewall: () => ipcRenderer.invoke('net:allowFirewall'),
   hostStop: () => ipcRenderer.invoke('collab:stop'),
   hostStatus: () => ipcRenderer.invoke('collab:status'),
   discoverHosts: () => ipcRenderer.invoke('collab:discover'),

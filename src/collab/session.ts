@@ -91,7 +91,9 @@ export async function requestAccess(
     });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
-    throw new Error(`Can't reach ${where}. Check the address and that both computers are on the same network.`);
+    throw new Error(
+      `Can't reach ${where}. Check the address and that both computers are on the same Wi-Fi. On Windows, the host should open Share and choose Allow through firewall. Some guest Wi-Fi networks keep devices apart; then try a phone hotspot.`,
+    );
   }
   if (res.status === 429) throw new Error('The host has too many people waiting. Try again in a minute.');
   if (!res.ok) throw new Error(`The host answered with an error (${res.status}).`);

@@ -11,7 +11,6 @@
  *   but their edits are ignored, and the host can change roles or remove people.
  */
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
@@ -22,6 +21,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
+import { localInterfaces } from './net';
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
@@ -135,14 +135,9 @@ export function memoryTrust(initial: TrustedPerson[] = []): TrustStore {
   return { load: async () => list, save: async (l) => void (list = l) };
 }
 
+/** Addresses others on the network can use to reach this computer, the real Wi-Fi/Ethernet ones first. */
 export function lanAddresses(): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const a of list ?? []) {
-      if (a.family === 'IPv4' && !a.internal) out.push(a.address);
-    }
-  }
-  return out;
+  return localInterfaces().map((i) => i.address);
 }
 
 const MIME: Record<string, string> = {

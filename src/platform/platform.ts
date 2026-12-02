@@ -26,6 +26,9 @@ export interface DesktopBridge {
   onMenuEdit?(handler: (action: string) => void): void;
   hostStart(title: string, hostName?: string): Promise<HostInfo>;
   hostStop(): Promise<void>;
+  /** Windows Firewall: whether the app is let in on every network, and a way to allow it. */
+  firewallStatus?(): Promise<FirewallStatus>;
+  allowFirewall?(): Promise<boolean>;
   lanSetMe(me: LanMe): Promise<void>;
   lanNearby(): Promise<Nearby>;
   lanInvite(deviceId: string, role: Role, from: { name: string; color: string }): Promise<void>;
@@ -40,6 +43,14 @@ export interface DesktopBridge {
   openExternal(url: string): void;
   exportFile(suggestedName: string, data: Uint8Array | string, filter: FileFilter): Promise<SavedFile | null>;
   exportPdf(svg: string, width: number, height: number, suggestedName: string): Promise<SavedFile | null>;
+}
+
+export type FirewallStatus = 'ok' | 'needed' | 'unsupported';
+
+export interface FirewallApi {
+  status(): Promise<FirewallStatus>;
+  /** Shows the Windows administrator prompt. True when the app is now allowed. */
+  allow(): Promise<boolean>;
 }
 
 export interface HostInfo {
@@ -216,6 +227,7 @@ export interface Platform {
   discoverHosts(): Promise<FoundHost[]>;
   host?: HostControls;
   lan?: LanApi;
+  firewall?: FirewallApi;
   drive?: DriveApi;
 }
 
@@ -253,6 +265,10 @@ function desktopPlatform(bridge: DesktopBridge): Platform {
       forget: (deviceId) => bridge.hostAction('forget', deviceId),
       onState: (h) => bridge.onHostState(h),
     },
+    firewall:
+      bridge.firewallStatus && bridge.allowFirewall
+        ? { status: () => bridge.firewallStatus!(), allow: () => bridge.allowFirewall!() }
+        : undefined,
     drive: driveApi(bridge),
   };
 }
