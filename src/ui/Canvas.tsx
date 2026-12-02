@@ -781,13 +781,14 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       w: Math.min(lim.maxW, Math.max(lim.minW, w0 + k * (ev.clientX - x0) / zoom)),
       h: Math.min(lim.maxH, Math.max(lim.minH, h0 + (ev.clientY - y0) / zoom)),
     });
-    const move = (ev: PointerEvent) => setResize(size(ev));
+    const move = (ev: PointerEvent) => { const s = size(ev); setResize(s); if (claim) editor.setResizePreview({ id: node.id, ...s }); };
     const up = (ev: PointerEvent) => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       const s = size(ev);
       setResize(null);
+      if (claim) editor.setResizePreview(null);
       if (Math.abs(s.w - w0) <= 1 && Math.abs(s.h - h0) <= 1) return;
       if (claim) editor.resizeClaim(node.id, s);
       else editor.resizeSticky(node.id, s.w, s.h);

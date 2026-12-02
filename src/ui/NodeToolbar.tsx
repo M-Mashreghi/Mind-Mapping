@@ -26,7 +26,7 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
   const id = editor.primary;
   const box = id ? editor.layout.boxes.get(id) : undefined;
   const node = editor.doc.get(id);
-  if (!box || !node || editor.editing || editor.readOnly || editor.selection.length > 1) return null;
+  if (!box || !node || editor.editing || editor.readOnly || editor.selection.length > 1 || editor.resizePreview) return null;
   // Reasons and objections are styled from their line's own toolbar on the canvas.
   if (node.kind === 'reason' || node.kind === 'objection') return null;
 
@@ -233,7 +233,10 @@ function AlignIcon({ align }: { align: 'left' | 'center' | 'right' }) {
 export function AddHandles({ editor }: { editor: Editor }) {
   const [choice,setChoice]=useState<string|null>(null);
   const id = editor.primary;
-  const box = id ? editor.layout.boxes.get(id) : undefined;
+  const laid = id ? editor.layout.boxes.get(id) : undefined;
+  // Follow the box while its corner handle is dragged: it grows on both sides and downwards.
+  const preview = editor.resizePreview?.id === id ? editor.resizePreview : null;
+  const box = laid && preview ? { ...laid, x: laid.x - (preview.w - laid.w) / 2, w: preview.w, h: Math.max(laid.h, preview.h) } : laid;
   const node = editor.doc.get(id);
   if (!box || !node || node.kind !== 'claim' || editor.editing || editor.readOnly || editor.selection.length !== 1) return null;
   const { zoom, x, y } = editor.view;

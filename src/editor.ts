@@ -62,6 +62,8 @@ export class Editor {
   presentation: { steps: string[]; index: number; fullScreen: boolean } | null = null;
   /** The reason or objection whose line label is being written. */
   labelEditing: string | null = null;
+  /** A box being resized from its corner handle, before the new size is saved. */
+  resizePreview: { id: string; w: number; h: number } | null = null;
   /** Waiting for a click on the box that a new arrow from the selected box should reach. */
   connecting = false;
   view: View = { zoom: 1, x: 0, y: 0 };
@@ -1493,6 +1495,12 @@ export class Editor {
     this.doc.undo.stopCapturing();
     this.doc.resizeClaim(id, size);
     this.doc.undo.stopCapturing();
+  }
+
+  /** Show a box's size while its corner handle is dragged, so the buttons around it follow. */
+  setResizePreview(preview: { id: string; w: number; h: number } | null): void {
+    this.resizePreview = preview;
+    this.emit();
   }
 
   /** Fit the selected boxes to their text again. */
