@@ -293,7 +293,7 @@ export function placeLineLabels(
   layout: LayoutResult,
   nodes: Map<string, MapNode>,
   theme: Pick<Theme, 'lineLabels' | 'lineStyle'>,
-  width: (text: string) => number,
+  width: (text: string, id: string) => number,
   offset: (id: string) => { dx: number; dy: number } = () => ({ dx: 0, dy: 0 }),
   include?: string,
 ): LineLabel[] {
@@ -306,7 +306,7 @@ export function placeLineLabels(
     const a = offset(e.from), z = offset(e.to);
     const p = labelPoint(e.x1 + a.dx, e.y1 + a.dy, e.x2 + z.dx, e.y2 + z.dy, theme.lineStyle);
     const list = byTarget.get(e.to) ?? [];
-    list.push({ id: e.from, kind: e.kind, text, own: !!g.text.trim(), x: p.x, y: p.y, w: Math.max(width(text || 'Because'), 40) + 8 });
+    list.push({ id: e.from, kind: e.kind, text, own: !!g.text.trim(), x: p.x, y: p.y, w: Math.max(width(text || 'Because', e.from), 40) + 8 });
     byTarget.set(e.to, list);
   }
   const out: LineLabel[] = [];

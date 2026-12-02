@@ -1,4 +1,4 @@
-import { connectorStroke } from '../model/connector';
+import { arrowOf, connectorStroke, labelFont, labelLook } from '../model/connector';
 import type { ConnectorStyle } from '../model/types';
 import { LayoutResult, placeLineLabels } from '../layout/layout';
 import { Connection, MapNode, Theme, isConclusion, stanceOf } from '../model/types';
@@ -222,22 +222,42 @@ export async function buildSvg(input: SvgInput): Promise<{ svg: string; width: n
     );
   }
 
-  // Lines from each claim down to its reasons and objections
-  for (const e of layout.edges) {
-    const color = e.kind === 'reason' ? c.reasonLine : c.objectionLine;
-    parts.push(`<path d="${edgePath(e.x1, e.y1, e.x2, e.y2, theme.lineStyle)}" fill="none" ${lineAttributes(byId.get(e.from)?.connector,color,edgeW)}/>`);
+  /** Arrowheads chosen for one line, as a marker of its own colour and size. */
+  function arrowAttributes(id: string, style: ConnectorStyle | undefined, color: string, width: number, fallback: 'none' | 'end') {
+    const arrow = arrowOf(style, fallback);
+    if (arrow === 'none') return '';
+    const st = connectorStroke(style);
+    const size = 7 + (st.strokeWidth ?? width) * 2.2;
+    parts.push(`<defs><marker id="${esc(id)}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="${size}" markerHeight="${size}" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${esc(st.stroke ?? color)}"/></marker></defs>`);
+    return (arrow === 'end' || arrow === 'both' ? ` marker-end="url(#${esc(id)})"` : '') + (arrow === 'start' || arrow === 'both' ? ` marker-start="url(#${esc(id)})"` : '');
   }
+  function textAttributes(style: ConnectorStyle | undefined, color: string) {
+    const t = labelLook(style);
+    return `font-family="${esc(t.fontFamily.replace(/'/g, ''))}" font-size="${t.fontSize}" font-weight="${t.fontWeight}" font-style="${t.fontStyle}" fill="${esc(t.color ?? color)}"`;
+  }
+
+  // Lines from each claim down to its reasons and objections
+  layout.edges.forEach((e, i) => {
+    const color = e.kind === 'reason' ? c.reasonLine : c.objectionLine;
+    const style = byId.get(e.from)?.connector;
+    const arrows = arrowAttributes(`ae${i}`, style, color, edgeW, 'none');
+    parts.push(`<path d="${edgePath(e.x1, e.y1, e.x2, e.y2, theme.lineStyle)}" fill="none" ${lineAttributes(style,color,edgeW)}${arrows}/>`);
+  });
 
   // Words on the lines, on a patch of background so the line stops behind them
   const ctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-  const labelFont = "400 14px 'Inter', 'Vazirmatn', sans-serif";
-  if (ctx) ctx.font = labelFont;
-  const labelWidth = (t: string) => (ctx ? ctx.measureText(t).width : t.length * 7.5) + 14;
+  const labelWidth = (t: string, id: string) => {
+    const style = byId.get(id)?.connector;
+    if (ctx) ctx.font = labelFont(style);
+    return (ctx ? ctx.measureText(t).width : t.length * labelLook(style).fontSize * 0.54) + 14;
+  };
   for (const l of placeLineLabels(layout, byId, theme, labelWidth)) {
-    const w = Math.min(260, labelWidth(l.text));
+    const style = byId.get(l.id)?.connector;
+    const w = Math.min(260, labelWidth(l.text, l.id));
+    const h = Math.round(labelLook(style).fontSize * 1.35) + 2;
     parts.push(
-      `<rect x="${l.x - w / 2}" y="${l.y - 10}" width="${w}" height="20" rx="6" fill="${c.bg}"/>`,
-      `<text x="${l.x}" y="${l.y}" text-anchor="middle" dominant-baseline="central" font-family="Inter, Vazirmatn, sans-serif" font-size="14" fill="${l.own ? c.ink : c.ink2}">${esc(l.text)}</text>`,
+      `<rect x="${l.x - w / 2}" y="${l.y - h / 2}" width="${w}" height="${h}" rx="6" fill="${c.bg}"/>`,
+      `<text x="${l.x}" y="${l.y}" text-anchor="middle" dominant-baseline="central" ${textAttributes(style, l.own ? c.ink : c.ink2)}>${esc(l.text)}</text>`,
     );
   }
 
@@ -323,8 +343,12 @@ export async function buildSvg(input: SvgInput): Promise<{ svg: string; width: n
     };
     const p1 = exit(a, bb.x + bb.w / 2, bb.y + bb.h / 2);
     const p2 = exit(bb, a.x + a.w / 2, a.y + a.h / 2);
-    parts.push(`<path d="M${p1.x} ${p1.y} L${p2.x} ${p2.y}" fill="none" ${lineAttributes(conn.connector,c.ink3,1.5,'6 5')}${a.kind === 'sticky' || bb.kind === 'sticky' ? '' : ' marker-end="url(#al)"'}/>`);
-    if (conn.label) parts.push(`<text x="${(p1.x+p2.x)/2}" y="${(p1.y+p2.y)/2-5}" text-anchor="middle" direction="${isRtl(conn.label) ? 'rtl' : 'ltr'}" font-family="sans-serif" font-size="13" fill="${c.ink}" stroke="${c.bg}" stroke-width="4" paint-order="stroke">${esc(conn.label)}</text>`);
+    const sticky = a.kind === 'sticky' || bb.kind === 'sticky';
+    const arrows = conn.connector?.arrow || conn.connector?.width
+      ? arrowAttributes(`ac${conn.id}`, conn.connector, c.ink3, 1.5, sticky ? 'none' : 'end')
+      : sticky ? '' : ' marker-end="url(#al)"';
+    parts.push(`<path d="M${p1.x} ${p1.y} L${p2.x} ${p2.y}" fill="none" ${lineAttributes(conn.connector,c.ink3,1.5,'6 5')}${arrows}/>`);
+    if (conn.label) parts.push(`<text x="${(p1.x+p2.x)/2}" y="${(p1.y+p2.y)/2-5}" text-anchor="middle" direction="${isRtl(conn.label) ? 'rtl' : 'ltr'}" ${conn.connector?.label ? textAttributes(conn.connector, c.ink) : `font-family="sans-serif" font-size="13" fill="${c.ink}"`} stroke="${c.bg}" stroke-width="4" paint-order="stroke">${esc(conn.label)}</text>`);
   }
 
   parts.push('</g></svg>');

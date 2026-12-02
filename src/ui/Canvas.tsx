@@ -3,22 +3,21 @@ import { Editor } from '../editor';
 import { hitTest, placeLineLabels, Box, Edge } from '../layout/layout';
 
 let labelCtx: CanvasRenderingContext2D | null | undefined;
-/** Width of the words on a line, in the label font. */
-function labelWidth(text: string): number {
-  if (labelCtx === undefined) {
-    labelCtx = document.createElement('canvas').getContext('2d');
-    if (labelCtx) labelCtx.font = "400 14px 'Inter', 'Vazirmatn', sans-serif";
-  }
-  return (labelCtx ? labelCtx.measureText(text).width : text.length * 7.5) + 14;
+/** Width of the words on a line, in the label's own font. */
+function labelWidth(text: string, style?: ConnectorStyle): number {
+  if (labelCtx === undefined) labelCtx = document.createElement('canvas').getContext('2d');
+  const size = labelLook(style).fontSize;
+  if (labelCtx) labelCtx.font = labelFont(style);
+  return (labelCtx ? labelCtx.measureText(text).width : text.length * size * 0.54) + 14;
 }
-import { connectorStroke } from '../model/connector';
-import { ConnectorStyle, Connection, LineStyle, MapNode, STICKY, Theme, isConclusion, stanceOf } from '../model/types';
+import { arrowOf, connectorStroke, labelFont, labelLook } from '../model/connector';
+import { ArrowMode, ConnectorStyle, Connection, LineStyle, MapNode, STICKY, Theme, isConclusion, stanceOf } from '../model/types';
+import { LineAnchor, LineToolbar } from './LineToolbar';
 import { boxStyle, textStyle, themeVars } from '../theme';
 import { attach, dropLabel } from '../model/workspace';
 import { NodeEditor } from './NodeEditor';
 import { Emoji } from './Emoji';
 
-type LineAnchor = { id: string; bracket: boolean; x: number; y: number };
 
 interface Props {
   editor: Editor;
@@ -136,6 +135,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
       const bounds = hit.getBoundingClientRect();
       if (id) setLineAnchor({
         id, bracket: hit.classList.contains('group'),
+        part: (e.target as Element).closest('.edge-label, .connection-label') ? 'label' : 'line',
         x: bounds.width ? (e.clientX - bounds.left) / bounds.width : 0.5,
         y: bounds.height ? (e.clientY - bounds.top) / bounds.height : 0.5,
       });
@@ -358,8 +358,10 @@ export function Canvas({ editor, onContextMenu }: Props) {
       onPointerLeave={() => editor.setCursor(null)}
     >
       {editor.presentation ? <style>{presentCss(editor)}</style> : null}
-      {relation && !editor.readOnly && !editor.presentation && !editing && !drag?.active && (
-        <ConnectorControls key={relation.id} editor={editor} relation={relation} canvas={ref.current} anchor={lineAnchor} />
+      {relation && !editor.readOnly && !editor.presentation && !editing && !editor.labelEditing && !drag?.active && (
+        <LineToolbar key={relation.id} editor={editor} relation={relation} canvas={ref.current} anchor={lineAnchor}
+          onMore={(x, y) => onContextMenu('node', x, y)}
+          onPart={part => setLineAnchor(a => a?.id === relation.id ? {...a, part} : {id: relation.id, part, bracket: false, x: 0.5, y: 0.5})} />
       )}
       {marquee && <div className="selection-marquee" style={{
         left:Math.min(marquee.x,marquee.startX),top:Math.min(marquee.y,marquee.startY),
@@ -378,6 +380,10 @@ export function Canvas({ editor, onContextMenu }: Props) {
           <marker id="arrow-link" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0 0L10 5L0 10z" fill="context-stroke" />
           </marker>
+          {layout.edges.map((edge) => {
+            const c = nodes.get(edge.from)?.connector;
+            return arrowOf(c, 'none') !== 'none' ? <ArrowMarker key={`m-${edge.from}`} id={`arrow-${edge.from}`} style={c} /> : null;
+          })}
           {layout.edges.map((edge) => (
             <EdgePath connector={nodes.get(edge.from)?.connector} key={edge.from} edge={edge} lineStyle={theme.lineStyle} from={offsetFor(edge.from)} to={offsetFor(edge.to)} />
           ))}
@@ -418,7 +424,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
             me={me}
           />
         ))}
-        {placeLineLabels(layout, nodes, theme, labelWidth, offsetFor, editor.labelEditing ?? undefined).map((l) => (
+        {placeLineLabels(layout, nodes, theme, (t, id) => labelWidth(t, nodes.get(id)?.connector), offsetFor, editor.labelEditing ?? undefined).map((l) => (
           <EdgeLabel
             key={`label-${l.id}`}
             id={l.id}
@@ -429,6 +435,9 @@ export function Canvas({ editor, onContextMenu }: Props) {
             own={l.own}
             editing={editor.labelEditing === l.id}
             selected={selected.has(l.id)}
+            focused={selected.has(l.id) && lineAnchor?.id === l.id && lineAnchor.part === 'label'}
+            style={nodes.get(l.id)?.connector}
+            onFocusLabel={() => setLineAnchor({id: l.id, part: 'label', bracket: false, x: 0.5, y: 0.5})}
             editor={editor}
           />
         ))}
@@ -470,87 +479,6 @@ export function Canvas({ editor, onContextMenu }: Props) {
   );
 }
 
-function ConnectorControls({editor, relation, canvas, anchor}: {editor: Editor; relation: MapNode | Connection; anchor: LineAnchor | null; canvas: HTMLDivElement | null}) {
-  const custom = relation.connector;
-  const stroke = connectorStroke(custom);
-  const free = 'from' in relation;
-  const [writing, setWriting] = useState(false);
-  const writeButton = useRef<HTMLButtonElement>(null);
-  const label = free ? relation.label ?? '' : relation.text;
-  const writeLabel = (value: string) => {
-    if (editor.readOnly) return;
-    if (!free) { editor.doc.setText(relation.id,value); return; }
-    const current = editor.doc.connections.get(relation.id);
-    if (current) editor.doc.transact(() => editor.doc.connections.set(current.id,{...current,label:value}));
-  };
-  const finishWriting = () => {
-    setWriting(false);
-    requestAnimationFrame(() => writeButton.current?.focus());
-  };
-  const panel = useRef<HTMLDivElement>(null);
-  const {view, layout} = editor;
-  useLayoutEffect(() => {
-    const el = panel.current;
-    if (!canvas || !el) return;
-    const id = CSS.escape(relation.id);
-    const at = anchor?.id === relation.id ? anchor : null;
-    const selector = free ? `.connection[data-connection-id="${id}"] .connection-hit`
-      : at?.bracket ? `.group[data-node-id="${id}"]` : `.edge-hit[data-node-id="${id}"]`;
-    const target = canvas.querySelector(selector);
-    if (!target) { el.style.visibility = 'hidden'; return; }
-    function place() {
-      if (!canvas || !el || !target) return;
-      const area = canvas.getBoundingClientRect(), box = target.getBoundingClientRect();
-      const x = box.left - area.left + box.width * (at?.x ?? 0.5);
-      const y = box.top - area.top + (at?.bracket ? Math.min(box.height, 5 * view.zoom) : box.height * (at?.y ?? 0.5));
-      const w = el.offsetWidth, h = el.offsetHeight;
-      const left = x + 12 + w <= area.width - 6 ? x + 12 : x - w - 12;
-      const top = y + 10 + h <= area.height - 6 ? y + 10 : y - h - 10;
-      el.style.left = Math.max(6, Math.min(left, area.width - w - 6)) + 'px';
-      el.style.top = Math.max(6, Math.min(top, area.height - h - 6)) + 'px';
-      el.style.visibility = x >= 0 && y >= 0 && x <= area.width && y <= area.height ? 'visible' : 'hidden';
-    }
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(canvas);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [canvas, relation.id, free, anchor, view.x, view.y, view.zoom, layout]);
-  const variable = free ? '--ink-3' : relation.kind === 'reason' ? '--reason-line' : '--objection-line';
-  const themeColor = canvas && getComputedStyle(canvas).getPropertyValue(variable).trim();
-  const color = stroke.stroke ?? themeColor?.replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i,'#$1$1$2$2$3$3') ?? '#000000';
-  const theme = editor.doc.theme;
-  const width = stroke.strokeWidth ?? (free ? 1.5 : theme.lineWidth * (theme.mapStyle === 'bold' ? 1.6 : 1));
-  const change = (patch?: ConnectorStyle) => {
-    if (editor.readOnly) return;
-    const connector = patch ? {...custom,...patch} : undefined;
-    if (free) {
-      const current = editor.doc.connections.get(relation.id);
-      if (!current) return;
-      const {connector: previous, ...base} = current;
-      editor.doc.transact(() => editor.doc.connections.set(current.id, connector ? {...base,connector} : base));
-    } else editor.doc.update(relation.id,{connector});
-  };
-  return <div ref={panel} className="connector-controls" role="group" aria-label="Connector style"
-    onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}
-    onKeyDown={e=>e.stopPropagation()} onContextMenu={e=>e.stopPropagation()}>
-    {writing ? <form className="connector-writing" onSubmit={e=>{e.preventDefault();finishWriting();}}>
-      <input autoFocus dir="auto" aria-label="Line text" placeholder="Write on this line…" value={label}
-        onChange={e=>writeLabel(e.target.value)} onKeyDown={e=>{if(e.key==='Escape') finishWriting();}} />
-      <button type="submit">Done</button>
-    </form> : <>
-    <button type="button" ref={writeButton} onClick={()=>setWriting(true)}>✎ Write</button>
-    <label>Color <input type="color" value={color} onChange={e=>change({color:e.target.value})}/></label>
-    <label>Width <input type="range" min="0.5" max="12" step="0.1" value={width} onChange={e=>change({width:Number(e.target.value)})}/> {Number(width.toFixed(1))} px</label>
-    <label>Opacity <input type="range" min="10" max="100" value={Math.round((stroke.opacity ?? 1)*100)} onChange={e=>change({opacity:Number(e.target.value)/100})}/> {Math.round((stroke.opacity ?? 1)*100)}%</label>
-    <label>Pattern <select value={custom?.pattern ?? (free ? 'dashed' : 'solid')} onChange={e=>change({pattern:e.target.value as ConnectorStyle['pattern']})}>
-      <option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option>
-    </select></label>
-    <button disabled={!custom} onClick={()=>change()}>Reset</button>
-    </>}
-  </div>;
-}
-
 type Off = { dx: number; dy: number };
 
 /** Presenting: claims not reached yet are faint, the current one is ringed. */
@@ -585,13 +513,30 @@ function ConnectionPath({ conn, a, b, oa, ob, selected, annotation }: { annotati
   const p1 = exitPoint(a, oa, cb.x, cb.y);
   const p2 = exitPoint(b, ob, ca.x, ca.y);
   const d = `M${p1.x} ${p1.y} L${p2.x} ${p2.y}`;
+  const arrow = arrowOf(conn.connector, annotation ? 'none' : 'end');
+  const marker = conn.connector?.arrow || conn.connector?.width ? `url(#arrow-c-${conn.id})` : 'url(#arrow-link)';
+  const look = labelLook(conn.connector);
   return (
     <g data-from={conn.from} data-to={conn.to} data-connection-id={conn.id} className={`connection${selected ? ' selected' : ''}`}>
+      {marker !== 'url(#arrow-link)' && arrow !== 'none' && <ArrowMarker id={`arrow-c-${conn.id}`} style={conn.connector} />}
       <path className="connection-hit" d={d} />
-      <path className="connection-line" style={connectorStroke(conn.connector)} d={d} strokeDasharray={annotation ? "6 5" : undefined} markerEnd={annotation ? undefined : "url(#arrow-link)"} />
+      <path className="connection-line" style={connectorStroke(conn.connector)} d={d} strokeDasharray={annotation ? "6 5" : undefined}
+        markerEnd={arrow === 'end' || arrow === 'both' ? marker : undefined} markerStart={arrow === 'start' || arrow === 'both' ? marker : undefined} />
       {conn.label && <text className="connection-label" x={(p1.x+p2.x)/2} y={(p1.y+p2.y)/2-5}
+        style={{fontFamily: look.fontFamily, fontSize: look.fontSize, fontWeight: look.fontWeight, fontStyle: look.fontStyle, fill: look.color}}
         textAnchor="middle" direction={/^[\s]*[\u0590-\u08ff]/.test(conn.label) ? 'rtl' : 'ltr'}>{conn.label}</text>}
     </g>
+  );
+}
+
+/** An arrowhead sized to its line, in the line's own colour. */
+function ArrowMarker({ id, style }: { id: string; style?: ConnectorStyle }) {
+  const width = connectorStroke(style).strokeWidth ?? 1.5;
+  const size = 7 + width * 2.2;
+  return (
+    <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth={size} markerHeight={size} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="context-stroke" />
+    </marker>
   );
 }
 
@@ -608,13 +553,19 @@ function EdgePath({ edge, from, to, lineStyle, hit, connector }: { connector?: C
   const d = edgePath(x1, y1, x2, y2, lineStyle);
   // A wide, invisible copy of the line: click it to pick the group, double-click to write on it.
   if (hit) return <path className="edge-hit" data-node-id={edge.from} d={d} />;
-  return <path className={`edge edge-${edge.kind}`} style={connectorStroke(connector)} data-edge={edge.from} d={d} />;
+  const arrow: ArrowMode = arrowOf(connector, 'none');
+  const marker = `url(#arrow-${edge.from})`;
+  return <path className={`edge edge-${edge.kind}`} style={connectorStroke(connector)} data-edge={edge.from} d={d}
+    markerEnd={arrow === 'end' || arrow === 'both' ? marker : undefined} markerStart={arrow === 'start' || arrow === 'both' ? marker : undefined} />;
 }
 
-function EdgeLabel({ id, kind, x, y, text, own, editing, selected, editor }: {
-  id: string; kind: Edge['kind']; x: number; y: number; text: string; own: boolean; editing: boolean; selected: boolean; editor: Editor;
+function EdgeLabel({ id, kind, x, y, text, own, editing, selected, focused, style, onFocusLabel, editor }: {
+  id: string; kind: Edge['kind']; x: number; y: number; text: string; own: boolean; editing: boolean; selected: boolean;
+  focused: boolean; style?: ConnectorStyle; onFocusLabel: () => void; editor: Editor;
 }) {
   const done = useRef(false);
+  const look = labelLook(style);
+  const font = { fontFamily: look.fontFamily, fontSize: look.fontSize, fontWeight: look.fontWeight, fontStyle: look.fontStyle };
   if (editing) {
     done.current = false;
     const finish = (value: string | null) => {
@@ -623,7 +574,7 @@ function EdgeLabel({ id, kind, x, y, text, own, editing, selected, editor }: {
       editor.finishLineLabel(value);
     };
     return (
-      <div className={`edge-label edge-label-${kind} editing`} style={{ left: x, top: y }}>
+      <div className={`edge-label edge-label-${kind} editing`} style={{ left: x, top: y, ...font }}>
         <input
           autoFocus
           defaultValue={own ? text : ''}
@@ -647,15 +598,17 @@ function EdgeLabel({ id, kind, x, y, text, own, editing, selected, editor }: {
   return (
     <div
       data-node-id={id}
-      className={`edge-label edge-label-${kind}${own ? '' : ' auto'}${selected ? ' selected' : ''}`}
-      style={{ left: x, top: y }}
-      title="Click to write on the line"
-      // One click writes on it: the box toolbar would cover the second click of a double-click.
+      className={`edge-label edge-label-${kind}${own ? '' : ' auto'}${selected ? ' selected' : ''}${focused ? ' focused' : ''}`}
+      style={{ left: x, top: y, ...font, ...(look.color ? { color: look.color } : {}) }}
+      title={focused ? 'Click to edit the text' : 'Click for text settings, double-click to edit'}
+      // First click shows the text toolbar; clicking the chosen words again edits them.
       onPointerDown={(e) => {
         if (e.button !== 0 || editor.readOnly) return;
         e.stopPropagation();
         e.preventDefault();
-        editor.editLineLabel(id);
+        if (focused) { editor.editLineLabel(id); return; }
+        editor.select([id]);
+        onFocusLabel();
       }}
     >
       {text}
