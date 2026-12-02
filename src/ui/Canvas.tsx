@@ -105,6 +105,10 @@ export function Canvas({ editor, onContextMenu }: Props) {
   };
   useEffect(() => {
     const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && editor.connecting) {
+        event.preventDefault();
+        editor.stopConnecting();
+      }
       if (event.key === 'Escape' && marqueeRef.current) {
         event.preventDefault();
         cancelMarquee();
@@ -203,6 +207,12 @@ export function Canvas({ editor, onContextMenu }: Props) {
     if (id && editing?.id === id) return; // clicks inside the text editor
     if ((e.target as HTMLElement).closest('.node-badge')) return;
     ref.current!.focus({ preventScroll: true });
+    if (editor.connecting) {
+      e.preventDefault();
+      editor.stopConnecting();
+      if (id && id !== editor.primary) editor.connectTo(id);
+      return;
+    }
     if (id && e.altKey) {
       e.preventDefault();
       editor.connectTo(id);
@@ -392,7 +402,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
   return (
     <div
       ref={ref}
-      className={`canvas${editor.presentation ? ' presenting' : ''}${drag?.active ? ' dragging' : ''}${editor.tool === 'pan' ? ' panning' : ''} map-${theme.mapStyle}`}
+      className={`canvas${editor.presentation ? ' presenting' : ''}${drag?.active ? ' dragging' : ''}${editor.tool === 'pan' ? ' panning' : ''}${editor.connecting ? ' connecting' : ''} map-${theme.mapStyle}`}
       style={style}
       tabIndex={0}
       role="application"

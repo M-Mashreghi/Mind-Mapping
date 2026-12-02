@@ -1,5 +1,7 @@
 # Argument Mapper
 
+Select a box to open its toolbar. Each button groups related settings behind a small arrow: fill and border, text size, text color, text style (bold, italic, underline, strikethrough), alignment and lists, then link, notes, a reaction and **Connect**, which draws an arrow to the next box you click. **⋯ Actions** lists everything else with its shortcut: add a reason (Alt+S), objection (Alt+O), child claim (Enter), co-premise (Tab) or parent claim (Shift+Enter), select or fold a branch, cut, copy and paste, copy and paste a style, make a claim implicit (Alt+T), detach (D) and delete. A sticky note gets a shorter toolbar with its color, text size, text color, text style, alignment and Connect.
+
 Click a connecting line, or the bracket above its premises, to open the line toolbar beside the point you clicked. Choose the arrowheads (none, toward the claim, toward the premise or both), pick a thickness preset or **Custom**, set the color and the solid, dashed or dotted pattern. Use the green and red **+** to add another reason or objection to the same claim, the two-arrow button to turn a reason into an objection (or reverse a free arrow), and **T** to write on the line. Opacity, group fill and border, and **Reset line style** are under **⋯**.
 
 Click the words on a line, such as “Because” or “But”, to open the text toolbar: font, size (XS to XL or a custom size), text color, and weight or italic. Click the words again, or double-click them, to edit the text. The styles are saved in the map and included in image and PDF exports.

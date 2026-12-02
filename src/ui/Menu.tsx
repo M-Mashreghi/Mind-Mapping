@@ -8,10 +8,12 @@ interface MenuListProps {
   onDone: () => void;
   /** Extra submenu contents by label, e.g. the recent files list. */
   dynamic?: Record<string, { label: string; run: () => void }[]>;
+  /** Use each command's action wording ("Add reason"), as on a box's Actions menu. */
+  actions?: boolean;
 }
 
 /** A dropdown list of commands with submenus. */
-export function MenuList({ editor, items, onDone, dynamic }: MenuListProps) {
+export function MenuList({ editor, items, onDone, dynamic, actions }: MenuListProps) {
   const [openSub, setOpenSub] = useState<string | null>(null);
   return (
     <div className="menu-list" role="menu">
@@ -45,7 +47,7 @@ export function MenuList({ editor, items, onDone, dynamic }: MenuListProps) {
                       ))}
                     </div>
                   ) : (
-                    <MenuList editor={editor} items={item.items} onDone={onDone} />
+                    <MenuList editor={editor} items={item.items} onDone={onDone} actions={actions} />
                   )}
                 </div>
               ) : null}
@@ -72,7 +74,7 @@ export function MenuList({ editor, items, onDone, dynamic }: MenuListProps) {
             }}
           >
             <span className="menu-check">{checked ? '✓' : ''}</span>
-            <span className="menu-label">{c.label}</span>
+            <span className="menu-label">{actions ? c.action ?? c.label : c.label}</span>
             <span className="menu-shortcut">{c.shortcut ?? ''}</span>
           </div>
         );
@@ -105,7 +107,7 @@ export function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-export function ContextMenu({ editor, items, x, y, onClose }: { editor: Editor; items: MenuItem[]; x: number; y: number; onClose: () => void }) {
+export function ContextMenu({ editor, items, x, y, onClose, actions }: { editor: Editor; items: MenuItem[]; x: number; y: number; onClose: () => void; actions?: boolean }) {
   const ref = useDismiss(true, onClose);
   const [pos, setPos] = useState({ x, y });
   useEffect(() => {
@@ -118,8 +120,8 @@ export function ContextMenu({ editor, items, x, y, onClose }: { editor: Editor; 
     });
   }, [x, y, ref]);
   return (
-    <div ref={ref} className="context-menu" style={{ left: pos.x, top: pos.y }}>
-      <MenuList editor={editor} items={items} onDone={onClose} />
+    <div ref={ref} className={`context-menu${actions ? ' actions-menu' : ''}`} style={{ left: pos.x, top: pos.y }} role={actions ? 'dialog' : undefined} aria-label={actions ? 'Actions' : undefined}>
+      <MenuList editor={editor} items={items} onDone={onClose} actions={actions} />
     </div>
   );
 }

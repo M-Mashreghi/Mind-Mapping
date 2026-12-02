@@ -62,6 +62,8 @@ export class Editor {
   presentation: { steps: string[]; index: number; fullScreen: boolean } | null = null;
   /** The reason or objection whose line label is being written. */
   labelEditing: string | null = null;
+  /** Waiting for a click on the box that a new arrow from the selected box should reach. */
+  connecting = false;
   view: View = { zoom: 1, x: 0, y: 0 };
   viewport = { w: 1000, h: 700 };
   showGrid = true;
@@ -1262,6 +1264,21 @@ export class Editor {
   }
 
   /** Alt+Click: connect the selected node to another node. */
+  /** Start drawing an arrow from the selected box: the next box clicked is its end. */
+  startConnecting(): void {
+    if (this.readOnly) return this.flashReadOnly();
+    if (!this.primary) return;
+    this.connecting = !this.connecting;
+    if (this.connecting) this.flash('Click the box the arrow should point to. Esc cancels.');
+    this.emit();
+  }
+
+  stopConnecting(): void {
+    if (!this.connecting) return;
+    this.connecting = false;
+    this.emit();
+  }
+
   connectTo(targetId: string): void {
     if (this.readOnly) return this.flashReadOnly();
     const from = this.primary;

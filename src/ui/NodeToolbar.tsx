@@ -1,13 +1,18 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
-import { FontSize, REACTIONS, isTextNode } from '../model/types';
+import { FontSize, REACTIONS } from '../model/types';
 import { FONT_SIZES, PALETTE } from '../theme';
 import { useDismiss } from './Menu';
 import { Emoji } from './Emoji';
 
-type Pop = 'fill' | 'border' | 'color' | 'size' | 'react' | null;
+type Pop = 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
 
-/** Floating toolbar above the selected box: colours, text style, notes, link. */
+/**
+ * Floating toolbar above the selected box or sticky note. Each group of related settings
+ * sits behind one button with a small arrow, so the bar stays short and calm:
+ * fill and border · size · text colour · text style · alignment · list · link, note,
+ * reaction · connect · Actions (everything else, with its shortcut).
+ */
 export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore: (x: number, y: number) => void; /** Laid out in a panel (phones) instead of floating over the box. */ inline?: boolean }) {
   const [pop, setPop] = useState<Pop>(null);
   const close = useCallback(() => setPop(null), []);
@@ -31,19 +36,25 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
   const top = box.y * zoom + y - 12;
   const below = top < 56;
   const style = node.style ?? {};
-  const text = isTextNode(node);
+  const sticky = node.kind === 'sticky';
+  const toggle = (p: Exclude<Pop, null>) => setPop(pop === p ? null : p);
+  const size = style.size ?? editor.doc.theme.fontSize;
+  const align = style.align ?? 'center';
 
-  const swatches = (key: 'fill' | 'border' | 'color') => (
-    <div className="popover swatches" role="listbox" aria-label="Colours">
-      {PALETTE.map((c) => (
-        <button key={c} className="swatch-btn" style={{ background: c }} title={c} aria-label={c}
-          onClick={() => { editor.setStyle({ [key]: c }); close(); }} />
-      ))}
-      <label className="swatch-custom" title="Custom colour">
-        <input type="color" value={style[key] || '#888888'} onChange={(e) => editor.setStyle({ [key]: e.target.value })} />
-        Custom
-      </label>
-      <button className="swatch-reset" onClick={() => { editor.setStyle({ [key]: undefined }); close(); }}>Default</button>
+  const swatches = (key: 'fill' | 'border' | 'color', label: string) => (
+    <div className="tb-swatch-group">
+      <span className="tb-pop-title">{label}</span>
+      <div className="swatches" role="listbox" aria-label={label}>
+        {PALETTE.map((c) => (
+          <button key={c} className={`swatch-btn${style[key] === c ? ' on' : ''}`} style={{ background: c }} title={c} aria-label={`${label} ${c}`}
+            onClick={() => editor.setStyle({ [key]: c })} />
+        ))}
+        <label className="swatch-custom" title="Custom colour">
+          <input type="color" value={style[key] || '#888888'} onChange={(e) => editor.setStyle({ [key]: e.target.value })} />
+          Custom
+        </label>
+        <button className="swatch-reset" onClick={() => editor.setStyle({ [key]: undefined })}>Default</button>
+      </div>
     </div>
   );
 
@@ -56,84 +67,153 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
       className={inline ? 'node-toolbar inline' : `node-toolbar${below ? ' below' : ''}`}
       style={inline ? undefined : below ? { left, top: (box.y + box.h) * zoom + y + 12 } : { left, top }}
       role="toolbar"
-      aria-label="Box style"
+      aria-label={sticky ? 'Sticky note style' : 'Box style'}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="tb-item">
-        <button title="Fill colour" aria-label="Fill colour" onClick={() => setPop(pop === 'fill' ? null : 'fill')}>
-          <span className="tb-fill" style={{ background: style.fill || 'var(--surface)' }} />
+        <button className="tb-drop" title={sticky ? 'Note colour' : 'Fill and border'} aria-label="Fill colour" aria-expanded={pop === 'fill'} onClick={() => toggle('fill')}>
+          <BucketIcon color={style.fill} /><Caret />
         </button>
-        {pop === 'fill' ? swatches('fill') : null}
+        {pop === 'fill' ? (
+          <div className="popover tb-colors">
+            {swatches('fill', sticky ? 'Note colour' : 'Fill')}
+            {sticky ? null : swatches('border', 'Border')}
+          </div>
+        ) : null}
+      </div>
+      <span className="tb-sep" />
+      <div className="tb-item">
+        <button className="tb-drop tb-size" title="Text size (T / Shift+T)" aria-label="Font size" aria-expanded={pop === 'size'} onClick={() => toggle('size')}>
+          {FONT_SIZES[size].label}<Caret />
+        </button>
+        {pop === 'size' ? (
+          <div className="popover tb-list" role="listbox" aria-label="Text size">
+            {(Object.keys(FONT_SIZES) as FontSize[]).map((s) => (
+              <button key={s} className={size === s ? 'on' : ''} role="option" aria-selected={size === s}
+                onClick={() => { editor.setStyle({ size: s }); close(); }}>
+                <span style={{ fontSize: Math.min(18, FONT_SIZES[s].px) }}>{FONT_SIZES[s].label}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <span className="tb-sep" />
+      <div className="tb-item">
+        <button className="tb-drop" title="Text colour" aria-label="Text colour" aria-expanded={pop === 'color'} onClick={() => toggle('color')}>
+          <span className="tb-color-chip" style={{ background: style.color || (sticky ? '#3b3200' : inline ? 'var(--ink)' : 'var(--dock-ink)') }} /><Caret />
+        </button>
+        {pop === 'color' ? <div className="popover tb-colors">{swatches('color', 'Text colour')}</div> : null}
+      </div>
+      <span className="tb-sep" />
+      <div className="tb-item">
+        <button className={`tb-drop${style.bold || style.italic || style.underline || style.strike ? ' on' : ''}`} title="Text style" aria-label="Text style" aria-expanded={pop === 'format'} onClick={() => toggle('format')}>
+          <b className="tb-glyph">B</b><Caret />
+        </button>
+        {pop === 'format' ? (
+          <div className="popover tb-row" role="group" aria-label="Text style">
+            <button className={style.bold ? 'on' : ''} title="Bold (Ctrl+B)" aria-label="Bold" aria-pressed={!!style.bold} onClick={() => editor.toggleStyle('bold')}><b>B</b></button>
+            <button className={style.italic ? 'on' : ''} title="Italic (Ctrl+I)" aria-label="Italic" aria-pressed={!!style.italic} onClick={() => editor.toggleStyle('italic')}><i>I</i></button>
+            <button className={style.underline ? 'on' : ''} title="Underline (Ctrl+U)" aria-label="Underline" aria-pressed={!!style.underline} onClick={() => editor.toggleStyle('underline')}><u>U</u></button>
+            <button className={style.strike ? 'on' : ''} title="Strikethrough (Ctrl+Shift+X)" aria-label="Strikethrough" aria-pressed={!!style.strike} onClick={() => editor.toggleStyle('strike')}><s>S</s></button>
+          </div>
+        ) : null}
       </div>
       <div className="tb-item">
-        <button title="Border colour" aria-label="Border colour" onClick={() => setPop(pop === 'border' ? null : 'border')}>
-          <span className="tb-border" style={{ borderColor: style.border || 'var(--ink-2)' }} />
+        <button className="tb-drop" title="Alignment" aria-label="Text alignment" aria-expanded={pop === 'align'} onClick={() => toggle('align')}>
+          <AlignIcon align={align} /><Caret />
         </button>
-        {pop === 'border' ? swatches('border') : null}
+        {pop === 'align' ? (
+          <div className="popover tb-row" role="group" aria-label="Alignment">
+            {(['left', 'center', 'right'] as const).map((a) => (
+              <button key={a} className={align === a ? 'on' : ''} aria-pressed={align === a} title={{ left: 'Align left', center: 'Align centre', right: 'Align right' }[a]} aria-label={{ left: 'Align left', center: 'Align centre', right: 'Align right' }[a]}
+                onClick={() => { editor.setStyle({ align: a === 'center' ? undefined : a }); close(); }}>
+                <AlignIcon align={a} />
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
-      {text ? (
-        <>
-          <span className="tb-sep" />
-          <div className="tb-item">
-            <button title="Font size" onClick={() => setPop(pop === 'size' ? null : 'size')}>
-              {FONT_SIZES[style.size ?? editor.doc.theme.fontSize].label}
-            </button>
-            {pop === 'size' ? (
-              <div className="popover size-list" role="listbox">
-                {(Object.keys(FONT_SIZES) as FontSize[]).map((s) => (
-                  <button key={s} className={(style.size ?? editor.doc.theme.fontSize) === s ? 'on' : ''}
-                    onClick={() => { editor.setStyle({ size: s }); close(); }}>
-                    {FONT_SIZES[s].label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-          <div className="tb-item">
-            <button title="Text colour" aria-label="Text colour" onClick={() => setPop(pop === 'color' ? null : 'color')}>
-              <span className="tb-text" style={{ borderBottomColor: style.color || 'var(--ink)' }}>A</span>
-            </button>
-            {pop === 'color' ? swatches('color') : null}
-          </div>
-          <button className={style.bold ? 'on' : ''} title="Bold (Ctrl+B)" onClick={() => editor.toggleStyle('bold')}><b>B</b></button>
-          <button className={style.italic ? 'on' : ''} title="Italic (Ctrl+I)" onClick={() => editor.toggleStyle('italic')}><i>I</i></button>
-          <button className={style.underline ? 'on' : ''} title="Underline (Ctrl+U)" onClick={() => editor.toggleStyle('underline')}><u>U</u></button>
-          <button className={style.strike ? 'on' : ''} title="Strikethrough (Ctrl+Shift+X)" onClick={() => editor.toggleStyle('strike')}><s>S</s></button>
-          <button title="Text alignment"
-            onClick={() => {
-              const order = ['center', 'left', 'right'] as const;
-              const cur = style.align ?? 'center';
-              const next = order[(order.indexOf(cur) + 1) % 3];
-              editor.setStyle({ align: next === 'center' ? undefined : next });
-            }}>
-            <AlignIcon align={style.align ?? 'center'} />
-          </button>
-          <button title="Bulleted list (Ctrl+Shift+8)" onClick={() => editor.toggleList('bullet')}>•≡</button>
-          <span className="tb-sep" />
-          <button className={node.link ? 'on' : ''} title="Link (Ctrl+K)" onClick={() => editor.editLink()}>Link</button>
-          <button className={node.note ? 'on' : ''} title="Notes (N)" onClick={() => editor.toggleNotes(true)}>Note</button>
-        </>
-      ) : null}
-      {text ? (
+      {sticky ? null : (
         <div className="tb-item">
-          <button title="React" aria-label="React" onClick={() => setPop(pop === 'react' ? null : 'react')}><Emoji e="😊" size={16} /></button>
-          {pop === 'react' ? (
-            <div className="popover reactions" role="listbox" aria-label="Reactions">
-              {REACTIONS.map((r) => (
-                <button key={r} title={r} aria-label={r} onClick={() => { editor.toggleReaction(node.id, r); close(); }}><Emoji e={r} size={22} /></button>
-              ))}
-              <button className="reaction-comment" onClick={() => { editor.toggleNotes(true); close(); }}>Comment…</button>
+          <button className="tb-drop" title="List" aria-label="List" aria-expanded={pop === 'list'} onClick={() => toggle('list')}>
+            <ListIcon /><Caret />
+          </button>
+          {pop === 'list' ? (
+            <div className="popover tb-list" role="group" aria-label="List">
+              <button onClick={() => { editor.toggleList('bullet'); close(); }}><ListIcon /> Bulleted list <kbd>Ctrl+Shift+8</kbd></button>
+              <button onClick={() => { editor.toggleList('number'); close(); }}><NumberIcon /> Numbered list <kbd>Ctrl+Shift+7</kbd></button>
             </div>
           ) : null}
         </div>
-      ) : null}
+      )}
+      <span className="tb-sep" />
+      {sticky ? null : (
+        <>
+          <button className={node.link ? 'on' : ''} title="Link (Ctrl+K)" aria-label="Link" onClick={() => editor.editLink()}><LinkIcon /></button>
+          <button className={node.note ? 'on' : ''} title="Notes (N)" aria-label="Notes" onClick={() => editor.toggleNotes(true)}><NoteIcon /></button>
+          <div className="tb-item">
+            <button title="React" aria-label="React" aria-expanded={pop === 'react'} onClick={() => toggle('react')}><Emoji e="😊" size={16} /></button>
+            {pop === 'react' ? (
+              <div className="popover reactions" role="listbox" aria-label="Reactions">
+                {REACTIONS.map((r) => (
+                  <button key={r} title={r} aria-label={r} onClick={() => { editor.toggleReaction(node.id, r); close(); }}><Emoji e={r} size={22} /></button>
+                ))}
+                <button className="reaction-comment" onClick={() => { editor.toggleNotes(true); close(); }}>Comment…</button>
+              </div>
+            ) : null}
+          </div>
+          <span className="tb-sep" />
+        </>
+      )}
+      {inline ? null : <button className={editor.connecting ? 'on' : ''} title="Draw an arrow to another box (or Alt+Click it)" aria-label="Connect to another box" onClick={() => editor.startConnecting()}><ConnectIcon /></button>}
       {inline ? null : <span className="tb-sep" />}
-      {inline ? null : <button title="More actions" aria-label="More actions" onClick={(e) => {
+      {inline ? null : <button className="tb-more" title="Actions" aria-label="More actions" onClick={(e) => {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        onMore(r.left, r.bottom + 4);
-      }}>···</button>}
+        close();
+        onMore(r.left, r.bottom + 8);
+      }}><MoreIcon /></button>}
     </div>
   );
+}
+
+const svg = { width: 18, height: 18, viewBox: '0 0 18 18', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
+
+function Caret() {
+  return <svg className="tb-caret" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 3l2.5 2.5L6.5 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function BucketIcon({ color }: { color?: string }) {
+  return (
+    <svg {...svg}>
+      <path d="M3.5 8.5l5-5 5.5 5.5-5 5a1.4 1.4 0 0 1-2 0L3.5 10.5a1.4 1.4 0 0 1 0-2z" />
+      <path d="M3.5 9.5h10.2" />
+      <path d="M15.3 11.5s1.2 1.5 1.2 2.3a1.2 1.2 0 0 1-2.4 0c0-.8 1.2-2.3 1.2-2.3z" fill={color || 'currentColor'} stroke={color ? 'currentColor' : 'none'} strokeWidth="0.8" />
+    </svg>
+  );
+}
+
+function ListIcon() {
+  return <svg {...svg}><path d="M7 5h8M7 9h8M7 13h8" /><circle cx="3.5" cy="5" r=".9" fill="currentColor" /><circle cx="3.5" cy="9" r=".9" fill="currentColor" /><circle cx="3.5" cy="13" r=".9" fill="currentColor" /></svg>;
+}
+
+function NumberIcon() {
+  return <svg {...svg}><path d="M7 5h8M7 9h8M7 13h8" /><path d="M2.5 3.8l1-.6v3.3M2.6 10.6c.2-.6 1.7-.7 1.7.2 0 .7-1.8 1.4-1.8 2h1.9" strokeWidth="1.1" /></svg>;
+}
+
+function LinkIcon() {
+  return <svg {...svg}><path d="M7.6 10.4a3 3 0 0 0 4.2 0l2.4-2.4a3 3 0 0 0-4.2-4.2L9 4.8" /><path d="M10.4 7.6a3 3 0 0 0-4.2 0L3.8 10a3 3 0 0 0 4.2 4.2l1-1" /></svg>;
+}
+
+function NoteIcon() {
+  return <svg {...svg}><path d="M4 3h10v8l-4 4H4z" /><path d="M10 15v-4h4" /><path d="M6.5 6.5h5M6.5 9h3" /></svg>;
+}
+
+function ConnectIcon() {
+  return <svg {...svg}><circle cx="4" cy="14" r="1.6" /><path d="M5.3 12.8C7 7 10 5 14.5 4.5" /><path d="M12 3l2.6 1.5L13.3 7" /></svg>;
+}
+
+function MoreIcon() {
+  return <svg {...svg}><circle cx="4" cy="9" r="1.2" fill="currentColor" stroke="none" /><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none" /><circle cx="14" cy="9" r="1.2" fill="currentColor" stroke="none" /></svg>;
 }
 
 function AlignIcon({ align }: { align: 'left' | 'center' | 'right' }) {

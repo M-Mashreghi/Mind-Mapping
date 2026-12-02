@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Editor } from './editor';
 import { domMeasure } from './layout/measure';
-import { canvasContextMenu, cmd, commandForKey, nodeContextMenu } from './commands';
+import { canvasContextMenu, cmd, commandForKey, nodeContextMenu, stickyContextMenu } from './commands';
 import { ArgumentWorkspace } from './ui/ArgumentWorkspace';
 import { Canvas } from './ui/Canvas';
 import { MenuBar } from './ui/MenuBar';
@@ -316,7 +316,7 @@ export function App() {
 
       {menu && mobile ? (
         <Sheet onClose={closeMenu} title={menu.kind === 'node' ? (editor.selection.length > 1 ? `${editor.selection.length} boxes` : editor.doc.get(editor.primary)?.text?.split('\n')[0]?.slice(0, 60) || 'Box') : editor.doc.title}>
-          <SheetMenu editor={editor} items={menu.kind === 'node' ? nodeContextMenu : canvasContextMenu} onDone={closeMenu} />
+          <SheetMenu editor={editor} items={menu.kind === 'node' ? (editor.doc.get(editor.primary)?.kind === 'sticky' ? stickyContextMenu : nodeContextMenu) : canvasContextMenu} onDone={closeMenu} />
         </Sheet>
       ) : null}
       {sheet === 'menu' ? <MenuSheet editor={editor} onClose={closeSheet} /> : null}
@@ -328,7 +328,8 @@ export function App() {
       {menu && !mobile ? (
         <ContextMenu
           editor={editor}
-          items={menu.kind === 'node' ? nodeContextMenu : canvasContextMenu}
+          items={menu.kind === 'node' ? (editor.doc.get(editor.primary)?.kind === 'sticky' ? stickyContextMenu : nodeContextMenu) : canvasContextMenu}
+          actions={menu.kind === 'node'}
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}

@@ -86,7 +86,7 @@ export function SheetMenu({ editor, items, onDone }: { editor: Editor; items: Me
       <button key={c.id} className="sheet-row" disabled={!enabled}
         role={c.checked ? 'menuitemcheckbox' : 'menuitem'} aria-checked={c.checked ? !!checked : undefined}
         onClick={() => { onDone(); c.run(editor); }}>
-        <span className="sheet-label">{c.label.replace(/…$/, '')}</span>
+        <span className="sheet-label">{(c.action ?? c.label).replace(/…$/, '')}</span>
         {c.checked ? <span className={`sheet-check${checked ? ' on' : ''}`} aria-hidden="true">{checked ? '✓' : ''}</span> : null}
       </button>,
     );

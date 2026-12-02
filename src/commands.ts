@@ -10,6 +10,8 @@ export interface Command {
   run: (ed: Editor) => void;
   enabled?: (ed: Editor) => boolean;
   checked?: (ed: Editor) => boolean;
+  /** Wording in the Actions menu on a box, where the verb helps (e.g. "Add reason"). */
+  action?: string;
 }
 
 const hasSelection = (ed: Editor) => ed.selection.length > 0;
@@ -86,13 +88,13 @@ const list: Command[] = [
     id: 'edit.lineLabel', label: 'Write on the line', run: (ed) => ed.editLineLabel(),
     enabled: (ed) => { const n = ed.doc.get(ed.primary ?? ''); return !!n && (n.kind === 'reason' || n.kind === 'objection' || (n.kind === 'claim' && !!n.parent)); },
   },
-  { id: 'edit.selectSubtree', label: 'Select subtree', run: (ed) => ed.selectSubtree(), enabled: hasSelection },
-  { id: 'edit.selectChildren', label: 'Select children', run: (ed) => ed.selectChildren(), enabled: hasSelection },
-  { id: 'edit.selectSiblings', label: 'Select siblings', run: (ed) => ed.selectSiblings(), enabled: hasSelection },
+  { id: 'edit.selectSubtree', label: 'Select subtree', action: 'Branch below it', run: (ed) => ed.selectSubtree(), enabled: hasSelection },
+  { id: 'edit.selectChildren', label: 'Select children', action: 'Its children', run: (ed) => ed.selectChildren(), enabled: hasSelection },
+  { id: 'edit.selectSiblings', label: 'Select siblings', action: 'Its siblings', run: (ed) => ed.selectSiblings(), enabled: hasSelection },
   { id: 'edit.selectAll', label: 'Select all', shortcut: 'Ctrl+A', run: (ed) => ed.selectAll() },
   { id: 'edit.clearSelection', label: 'Clear selection', shortcut: 'Esc', run: (ed) => ed.clearSelection(), enabled: hasSelection },
   {
-    id: 'edit.implicit', label: 'Toggle implicit claim', shortcut: 'Alt+T', run: (ed) => ed.toggleImplicit(),
+    id: 'edit.implicit', label: 'Toggle implicit claim', action: 'Implicit (hidden) claim', shortcut: 'Alt+T', run: (ed) => ed.toggleImplicit(),
     enabled: (ed) => ed.selection.some((id) => isClaim(ed.doc.get(id))),
     checked: (ed) => !!ed.primary && !!ed.doc.get(ed.primary)?.implicit,
   },
@@ -111,11 +113,11 @@ const list: Command[] = [
   { id: 'edit.delete', label: 'Delete', shortcut: 'Delete', run: (ed) => ed.deleteSelection(), enabled: hasSelection },
 
   // Insert
-  { id: 'insert.reason', label: 'Reason', shortcut: 'Alt+S', run: (ed) => ed.addReason(), enabled: primaryIsClaimOrGroup },
-  { id: 'insert.objection', label: 'Objection', shortcut: 'Alt+O', run: (ed) => ed.addObjection(), enabled: primaryIsClaimOrGroup },
-  { id: 'insert.child', label: 'Child claim', shortcut: 'Enter', run: (ed) => ed.addChild(), enabled: primaryIsClaimOrGroup },
-  { id: 'insert.sibling', label: 'Sibling claim (co-premise)', shortcut: 'Tab', run: (ed) => ed.addSibling(), enabled: primaryIsClaimOrGroup },
-  { id: 'insert.parent', label: 'Parent claim', shortcut: 'Shift+Enter', run: (ed) => ed.addParent(), enabled: primaryIsClaim },
+  { id: 'insert.reason', label: 'Reason', action: 'Add reason', shortcut: 'Alt+S', run: (ed) => ed.addReason(), enabled: primaryIsClaimOrGroup },
+  { id: 'insert.objection', label: 'Objection', action: 'Add objection', shortcut: 'Alt+O', run: (ed) => ed.addObjection(), enabled: primaryIsClaimOrGroup },
+  { id: 'insert.child', label: 'Child claim', action: 'Add child claim', shortcut: 'Enter', run: (ed) => ed.addChild(), enabled: primaryIsClaimOrGroup },
+  { id: 'insert.sibling', label: 'Sibling claim (co-premise)', action: 'Add co-premise', shortcut: 'Tab', run: (ed) => ed.addSibling(), enabled: primaryIsClaimOrGroup },
+  { id: 'insert.parent', label: 'Parent claim', action: 'Add parent claim', shortcut: 'Shift+Enter', run: (ed) => ed.addParent(), enabled: primaryIsClaim },
   { id: 'insert.root', label: 'Root node', shortcut: 'Ctrl+D', run: (ed) => ed.addRoot() },
   { id: 'insert.sticky', label: 'Sticky note', shortcut: 'Alt+N', run: (ed) => ed.addSticky() },
   {
@@ -260,13 +262,24 @@ export const menus: { label: string; items: MenuItem[] }[] = [
   { label: 'Help', items: ['help.shortcuts', 'help.about', 'help.source'] },
 ];
 
+/** The Actions menu of a box: adding first, then selecting, clipboard, style, structure. */
 export const nodeContextMenu: MenuItem[] = [
-  'edit.conclusion', '-',
   'insert.reason', 'insert.objection', 'insert.child', 'insert.sibling', 'insert.parent', '-',
-  'edit.text', 'edit.lineLabel', 'edit.note', 'edit.link', 'edit.implicit', 'edit.toReason', 'edit.toObjection', '-',
-  { label: 'Node style', items: ['edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle'] },
+  { label: 'Select…', items: ['edit.selectSubtree', 'edit.selectChildren', 'edit.selectSiblings', '-', 'edit.selectAll'] },
+  { label: 'Fold / unfold', items: ['view.fold', 'view.foldLevel', 'view.unfoldLevel', '-', 'view.foldAll', 'view.unfoldAll'] }, '-',
   'edit.cut', 'edit.copy', 'edit.paste', '-',
-  'view.fold', 'edit.selectSubtree', '-', 'edit.detach', 'edit.resetPosition', 'edit.delete',
+  'edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle', '-',
+  'edit.lineLabel', 'edit.implicit', 'edit.toReason', 'edit.toObjection', 'edit.conclusion', '-',
+  'edit.detach', 'edit.resetPosition', '-',
+  'edit.delete',
+];
+
+/** The Actions menu of a sticky note. */
+export const stickyContextMenu: MenuItem[] = [
+  'edit.text', 'edit.note', '-',
+  'edit.cut', 'edit.copy', '-',
+  'edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle', '-',
+  'edit.delete',
 ];
 
 export const canvasContextMenu: MenuItem[] = [
