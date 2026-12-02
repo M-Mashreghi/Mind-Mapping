@@ -22,6 +22,8 @@ export function NodeToolbar({ editor, onMore }: { editor: Editor; onMore: (x: nu
   const box = id ? editor.layout.boxes.get(id) : undefined;
   const node = editor.doc.get(id);
   if (!box || !node || editor.editing || editor.readOnly || editor.selection.length > 1) return null;
+  // Reasons and objections are styled from their line's own toolbar on the canvas.
+  if (node.kind === 'reason' || node.kind === 'objection') return null;
 
   const { zoom, x, y } = editor.view;
   const half = width / 2 + 8;

@@ -74,6 +74,22 @@ export interface ConnectorStyle {
   width?: number;
   opacity?: number;
   pattern?: 'solid' | 'dashed' | 'dotted';
+  /** Where the line shows an arrowhead. Unset: none on argument lines, at the end of free arrows. */
+  arrow?: ArrowMode;
+  /** Look of the words written on the line. */
+  label?: LabelStyle;
+}
+
+export type ArrowMode = 'none' | 'end' | 'start' | 'both';
+
+export interface LabelStyle {
+  /** One of the FONTS ids. */
+  font?: string;
+  /** Size in px. */
+  size?: number;
+  color?: string;
+  weight?: 400 | 600 | 700;
+  italic?: boolean;
 }
 
 export interface Connection {

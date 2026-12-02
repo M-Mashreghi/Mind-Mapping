@@ -1,6 +1,8 @@
 # Argument Mapper
 
-Click a connecting line or the bracket above its premises to open the horizontal toolbar beside the point you clicked. Choose **✎ Write** to add or edit text directly on the connector. Text saves as you type. Press **Enter** or **Done** to return to the styling controls. Set its color, width, opacity, and solid, dashed, or dotted pattern. The stem and bracket form one relationship. Note links and free arrows can be styled individually too. **Reset** restores the map defaults. The styles are saved in the map and included in image and PDF exports.
+Click a connecting line, or the bracket above its premises, to open the line toolbar beside the point you clicked. Choose the arrowheads (none, toward the claim, toward the premise or both), pick a thickness preset or **Custom**, set the color and the solid, dashed or dotted pattern. Use the green and red **+** to add another reason or objection to the same claim, the two-arrow button to turn a reason into an objection (or reverse a free arrow), and **T** to write on the line. Opacity, group fill and border, and **Reset line style** are under **⋯**.
+
+Click the words on a line, such as “Because” or “But”, to open the text toolbar: font, size (XS to XL or a custom size), text color, and weight or italic. Click the words again, or double-click them, to edit the text. The styles are saved in the map and included in image and PDF exports.
 
 Free, open-source argument mapping for the desktop. Lay out a claim, the reasons that
 support it and the objections against it, with co-premises, hidden assumptions and
