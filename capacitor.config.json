@@ -1,0 +1,12 @@
+{
+  "appId": "org.argumentmapper.app",
+  "appName": "Argument Mapper",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

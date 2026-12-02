@@ -56,6 +56,7 @@ Choose the file for your platform on the [releases page](https://github.com/M-Ma
 
 - **Windows:** `Argument-Mapper-Setup-<version>.exe` (installer) or `Argument-Mapper-Portable-<version>.exe` (no install needed)
 - **Linux:** `Argument-Mapper-<version>-x86_64.AppImage` (make it executable and run it) or `Argument-Mapper-<version>-amd64.deb` (`sudo apt install ./Argument-Mapper-*.deb`)
+- **Android:** `Argument-Mapper-<version>.apk`. Open it on the phone or tablet and allow installing from this source when Android asks.
 - **macOS:** `Argument-Mapper-<version>-mac-arm64.dmg` (Apple Silicon: M1 and later) or `Argument-Mapper-<version>-mac-x64.dmg` (Intel). Open it and drag the app to Applications.
 
 Windows may show a SmartScreen warning the first time because the app is not code-signed; choose **More info → Run anyway**.
@@ -67,6 +68,15 @@ certificate. Open **System Settings → Privacy & Security**, scroll down and ch
 first share or join a map, allow **Local Network** access so others can be found.
 
 `.amap` files open in the app when you double-click them after installing.
+
+### On Android
+
+The Android app is the same editor. Pan with one finger, pinch with two to zoom, double-tap
+empty space to add a claim and long-press a box for its menu. **Save** keeps maps in
+`Documents/Argument Mapper` on the device, and exports open Android's share sheet so you can
+save them to Drive or send them. It can join a map someone shares from the desktop app on the
+same Wi-Fi (type the address the host shows), but it can't host one. Google Drive sign-in and
+PDF export are desktop-only for now.
 
 ## Features
 
@@ -205,7 +215,15 @@ npm test           # unit tests
 npm run typecheck
 npm run dist:linux # AppImage + .deb in release/
 npm run dist:win   # Windows installer + portable .exe (build on Windows)
+npm run build:android  # Android APK in release/ (needs JDK 21 and the Android SDK)
+npm run android        # open the Android project in Android Studio
 ```
+
+The Android app wraps the web build with [Capacitor](https://capacitorjs.com); the native
+project lives in `android/`. Release APKs are signed with your own key when the
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD` repository secrets are set; without them each build is signed with a
+throwaway key, so a new APK must replace the old one by uninstalling it first.
 
 To build installers in the cloud, open **Actions → Build desktop apps → Run workflow**; the
 files appear as downloadable artifacts. Pushing a tag such as `v0.2.0` also attaches them
@@ -222,9 +240,10 @@ to a GitHub Release.
 | `src/ui` | React components (canvas, menus, toolbars, panels, dialogs) |
 | `src/export` | SVG/PNG/PDF rendering and outline export |
 | `src/theme.ts` | Fonts, sizes and how styles turn into CSS |
-| `src/platform` | Desktop vs. browser file access |
+| `src/platform` | Desktop vs. Android vs. browser file access |
 | `src/collab` | Joining a shared map: connection, presence |
 | `electron` | Electron main and preload scripts, LAN collaboration server |
+| `android` | The Android app (Capacitor project) |
 
 ## Licence
 

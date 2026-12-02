@@ -81,6 +81,26 @@ export function Canvas({ editor, onContextMenu }: Props) {
   const [marquee,setMarquee] = useState<Marquee | null>(null);
   const selected = new Set(marquee ? rectangleHits(marquee) : selection);
   const cancelMarquee = () => { marqueeRef.current = null; setMarquee(null); };
+  // Fingers on the canvas (phones and tablets): two of them pinch to zoom and pan.
+  const touchesRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ dist: number; mx: number; my: number; zoom: number; mapX: number; mapY: number } | null>(null);
+  const startPinch = () => {
+    const [a, b] = [...touchesRef.current.values()];
+    const r = ref.current!.getBoundingClientRect();
+    const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+    const m = editor.screenToMap(mx, my);
+    pinchRef.current = { dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mx, my, zoom: editor.view.zoom, mapX: m.x, mapY: m.y };
+  };
+  const movePinch = () => {
+    const pinch = pinchRef.current;
+    if (!pinch || touchesRef.current.size < 2) return;
+    const [a, b] = [...touchesRef.current.values()];
+    const r = ref.current!.getBoundingClientRect();
+    const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+    const zoom = Math.min(4, Math.max(0.1, pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist));
+    // Keep the map point that started under the fingers' midpoint under it.
+    editor.setView({ zoom, x: mx - pinch.mapX * zoom, y: my - pinch.mapY * zoom });
+  };
   useEffect(() => {
     const cancel = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && marqueeRef.current) {
@@ -128,6 +148,17 @@ export function Canvas({ editor, onContextMenu }: Props) {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch') {
+      touchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchesRef.current.size === 2) {
+        // A second finger: drop whatever the first one started and pinch instead.
+        cancelMarquee(); setWire(null); setDrag(null); dragRef.current = null; panRef.current = null;
+        ref.current!.setPointerCapture(e.pointerId);
+        startPinch();
+        return;
+      }
+      if (touchesRef.current.size > 2) return;
+    }
     if (e.button !== 0) return;
     const hit = (e.target as Element).closest<HTMLElement | SVGElement>('.connection, .edge-hit, .group, .edge-label');
     if (hit) {
@@ -167,7 +198,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
       editor.connectTo(id);
       return;
     }
-    if (!id && editor.tool === 'select' && !editor.presentation) {
+    // One finger on empty canvas pans (a mouse drag there draws a selection box).
+    if (!id && editor.tool === 'select' && !editor.presentation && e.pointerType !== 'touch') {
       editor.commitEditing();
       const boxes = Array.from(ref.current!.querySelectorAll<HTMLElement>('.claim[data-node-id], .sticky[data-node-id]'))
         .filter(el => getComputedStyle(el).visibility !== 'hidden')
@@ -208,6 +240,10 @@ export function Canvas({ editor, onContextMenu }: Props) {
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch' && touchesRef.current.has(e.pointerId)) {
+      touchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinchRef.current) { movePinch(); return; }
+    }
     const area = marqueeRef.current;
     if (area && area.pointerId === e.pointerId) {
       const next = {...area,x:e.clientX,y:e.clientY};
@@ -248,7 +284,16 @@ export function Canvas({ editor, onContextMenu }: Props) {
     setDrag({ ...d });
   };
 
+  const endTouch = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch') return false;
+    touchesRef.current.delete(e.pointerId);
+    if (!pinchRef.current) return false;
+    if (touchesRef.current.size < 2) pinchRef.current = null;
+    return true;
+  };
+
   const onPointerUp = (e: React.PointerEvent) => {
+    if (endTouch(e)) return;
     const m = marqueeRef.current;
     if (m && m.pointerId === e.pointerId) {
       editor.select(rectangleHits({...m,x:e.clientX,y:e.clientY}));
@@ -352,7 +397,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
       }}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={()=>{cancelMarquee();setWire(null);setDrag(null);dragRef.current=null;panRef.current=null;}}
+      onPointerCancel={(e)=>{endTouch(e);cancelMarquee();setWire(null);setDrag(null);dragRef.current=null;panRef.current=null;}}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContext}
       onPointerLeave={() => editor.setCursor(null)}
