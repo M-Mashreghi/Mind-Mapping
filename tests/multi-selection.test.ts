@@ -23,9 +23,12 @@ it('detaches selected branches in one undo step and preserves a nested selection
   const {e,groupId,premiseId,second}=fixture();
   const child=e.doc.addGroup(second,'reason','Detail')!;
   e.select([premiseId,second,child.premiseId]);e.detach();
-  for(const id of [premiseId,second])expect(e.doc.get(id)).toMatchObject({parent:null,stance:'objection'});
+  // Co-premises unlinked together stay together: the whole group floats free.
+  expect(e.doc.get(groupId)).toMatchObject({parent:null,kind:'objection'});
+  for(const id of [premiseId,second])expect(e.doc.get(id)?.parent).toBe(groupId);
+  expect(e.layout.edges.some(edge=>edge.from===groupId)).toBe(false);
   expect(e.doc.get(child.premiseId)?.parent).toBe(child.groupId);
-  e.undo();expect(e.doc.children(groupId)).toHaveLength(2);
+  e.undo();expect(e.doc.children(groupId)).toHaveLength(2);expect(e.doc.get(groupId)?.parent).not.toBeNull();
 });
 it('joins a group as joint objections and rejects an invalid mixed drop atomically',()=>{
   const {e,a,groupId,premiseId,second}=fixture();
@@ -86,11 +89,16 @@ it('unlinks just the dragged co-premises, preserving position, stance and undo',
   const child=e.doc.addGroup(second,'reason','Evidence')!;
   const prior=e.layout;
   e.drop([premiseId,second,child.premiseId],null,-45,100,true);
-  for(const [id,stance] of [[premiseId,'objection'],[second,'reason']]){
-    const box=prior.boxes.get(id)!;
-    expect(e.doc.get(id)).toMatchObject({parent:null,stance,x:Math.round(box.x+box.w/2-45),y:Math.round(box.y+100)});
-    expect(e.labels.has(id)).toBe(false);
-  }
+  // The two dragged co-premises leave together, in a new floating group of their own.
+  const moved=e.doc.get(premiseId)!.parent!;
+  expect(moved).not.toBe(groupId);
+  expect(e.doc.get(moved)).toMatchObject({parent:null,kind:'objection'});
+  expect(e.doc.children(moved).map(n=>n.id)).toEqual([premiseId,second]);
+  expect(e.doc.get(premiseId)?.stance).toBeUndefined();
+  expect(e.doc.get(second)?.stance).toBe('reason');
+  const a1=prior.boxes.get(premiseId)!,a2=prior.boxes.get(second)!,now1=e.layout.boxes.get(premiseId)!,now2=e.layout.boxes.get(second)!;
+  expect(Math.abs(now1.x-a1.x+45)).toBeLessThan(12);expect(now2.y-a2.y).toBeCloseTo(100,0);
+  for(const id of [premiseId,second])expect(e.labels.has(id)).toBe(false);
   expect(e.layout.boxes.get(groupId)!.w).toBeLessThan(prior.boxes.get(groupId)!.w);
   expect(e.doc.get(groupId)?.parent).toBe(a);
   expect(e.doc.children(groupId).map(n=>n.id)).toEqual([remaining]);

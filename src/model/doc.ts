@@ -335,8 +335,9 @@ export class MapDoc {
     const n = this.get(id);
     if (!n) return null;
     if (isGroup(n)) {
-      const claimId = n.parent!;
-      return this.addGroup(claimId, n.kind as GroupKind)?.premiseId ?? null;
+      // An unlinked group has no claim to hang a new group under: add a co-premise.
+      if (!n.parent) return this.addPremise(n.id);
+      return this.addGroup(n.parent, n.kind as GroupKind)?.premiseId ?? null;
     }
     if (n.kind === 'sticky') return this.addSticky('', (n.x ?? 0) + 260, n.y ?? 0);
     if (n.parent === null) {
@@ -494,6 +495,37 @@ export class MapDoc {
       this.dropEmptyGroup(oldGroup);
     });
     return true;
+  }
+
+  /**
+   * Unlink several co-premises of one group together, so they stay one group of
+   * co-premises on the canvas. The group's bracket gets its top-centre at (x, y). When
+   * every premise of the group goes, the group itself is unlinked. Returns the group id.
+   */
+  detachTogether(ids: string[], x: number, y: number): string | null {
+    const premises = ids.map((id) => this.get(id)).filter((n): n is MapNode => isClaim(n) && !!n?.parent);
+    const groupId = premises[0]?.parent;
+    const group = this.get(groupId ?? '');
+    if (!group || !isGroup(group) || premises.some((p) => p.parent !== groupId)) return null;
+    const siblings = this.children(group.id);
+    const pos = { x: Math.round(x), y: Math.round(y), dx: undefined, dy: undefined };
+    if (premises.length === siblings.length) {
+      this.transact(() => {
+        this.update(group.id, { parent: null, order: this.orderAfter(null), ...pos });
+        for (const p of premises) this.update(p.id, { dx: undefined, dy: undefined });
+      });
+      return group.id;
+    }
+    const kind = group.kind as GroupKind;
+    const fresh = newId();
+    this.transact(() => {
+      this.put({ id: fresh, kind, parent: null, order: this.orderAfter(null), text: '', ...pos });
+      premises.sort((a, b) => a.order - b.order).forEach((p, i) => {
+        const stance = stanceOf(p, group);
+        this.update(p.id, { parent: fresh, order: i + 1, dx: undefined, dy: undefined, stance: stance === kind ? undefined : stance });
+      });
+    });
+    return fresh;
   }
 
   canMove(id: string, targetId: string): boolean {

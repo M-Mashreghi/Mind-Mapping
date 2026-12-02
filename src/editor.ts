@@ -29,7 +29,7 @@ export function parseAddress(input: string): { httpBase: string; wsBase: string;
   return { httpBase, wsBase, code };
 }
 import { parseMapFile, serialize, FILE_EXTENSION } from './model/file';
-import { layoutMap, LayoutResult, Size, computeLabels } from './layout/layout';
+import { layoutMap, LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
 import { platform } from './platform/platform';
 
 export interface View {
@@ -648,6 +648,7 @@ export class Editor {
     if (this.readOnly) return this.flashReadOnly();
     this.withPrimary((id) => {
       const n = this.doc.get(id);
+      if (isGroup(n) && !n!.parent) return this.doc.addPremise(id);
       const claim = isGroup(n) ? n!.parent! : id;
       return this.doc.addGroup(claim, 'reason')?.premiseId ?? null;
     });
@@ -657,6 +658,7 @@ export class Editor {
     if (this.readOnly) return this.flashReadOnly();
     this.withPrimary((id) => {
       const n = this.doc.get(id);
+      if (isGroup(n) && !n!.parent) return this.doc.addPremise(id);
       const claim = isGroup(n) ? n!.parent! : id;
       return this.doc.addGroup(claim, 'objection')?.premiseId ?? null;
     });
@@ -739,13 +741,42 @@ export class Editor {
     this.commitEditing();
     const boxes = this.layout.boxes;
     const ids = this.doc.selectionRoots(this.selection);
-    this.doc.transact(() => {
-      for (const id of ids) {
-        const b = boxes.get(id);
-        if (!b) continue;
-        this.doc.detach(id, b.x + b.w / 2 + 40, b.y + 40);
+    this.doc.transact(() => this.unlink(ids, boxes, 40, 40));
+  }
+
+  /**
+   * Unlink premises from their claims, moved by (ddx, ddy). Co-premises that leave one
+   * group together stay together as one group, and a dragged bracket takes its whole
+   * group along. Returns the ids that were unlinked.
+   */
+  private unlink(ids: string[], boxes: Map<string, Box>, ddx: number, ddy: number): Set<string> {
+    const done = new Set<string>();
+    const byGroup = new Map<string, string[]>();
+    for (const id of ids) {
+      const n = this.doc.get(id);
+      if (isGroup(n) && n!.parent) byGroup.set(id, this.doc.children(id).map((p) => p.id));
+    }
+    for (const id of ids) {
+      const n = this.doc.get(id);
+      if (!isClaim(n) || !n!.parent || byGroup.has(n!.parent) && ids.includes(n!.parent)) continue;
+      byGroup.set(n!.parent, [...(byGroup.get(n!.parent) ?? []), id]);
+    }
+    for (const [groupId, premises] of byGroup) {
+      if (premises.length === 1 && !ids.includes(groupId)) {
+        const b = boxes.get(premises[0]);
+        if (b && this.doc.detach(premises[0], b.x + b.w / 2 + ddx, b.y + ddy)) done.add(premises[0]);
+        continue;
       }
-    });
+      const rects = premises.map((p) => boxes.get(p)).filter((b): b is Box => !!b);
+      if (!rects.length) continue;
+      const minX = Math.min(...rects.map((b) => b.x)), maxX = Math.max(...rects.map((b) => b.x + b.w));
+      const top = Math.min(...rects.map((b) => b.y)) - LAYOUT.groupPad - LAYOUT.groupLabel;
+      if (this.doc.detachTogether(premises, (minX + maxX) / 2 + ddx, top + ddy)) {
+        premises.forEach((p) => done.add(p));
+        done.add(groupId);
+      }
+    }
+    return done;
   }
 
   resetPosition(): void {
@@ -929,11 +960,8 @@ export class Editor {
     // Keep all drop coordinates from the same layout, even when detaching siblings.
     const boxes = this.layout.boxes;
     this.doc.transact(() => {
-      for (const id of ids) {
-        const box = boxes.get(id);
-        if (!targetId && detachOnBlank && box && this.doc.detach(id, box.x + box.w / 2 + ddx, box.y + ddy)) continue;
-        this.doc.nudge(id, ddx, ddy);
-      }
+      const unlinked = !targetId && detachOnBlank ? this.unlink(ids, boxes, ddx, ddy) : new Set<string>();
+      for (const id of ids) if (!unlinked.has(id)) this.doc.nudge(id, ddx, ddy);
     });
   }
 
