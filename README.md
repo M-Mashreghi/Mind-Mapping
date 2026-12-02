@@ -154,9 +154,21 @@ No internet or account is needed. Everyone must be on the same Wi-Fi or office n
 
 The map stays a file on the host's computer and keeps saving there. When a guest leaves, they
 keep a copy they can save. If the connection drops, changes are kept and sync again when it's
-back. The first time you share, Windows may ask whether to allow the app on private networks;
-choose **Allow**. On Linux, open TCP port 47821 if a firewall is running
-(for example `sudo ufw allow 47821/tcp`).
+back.
+
+### If the other computer can't connect
+
+- **Windows:** open **Share** and press **Allow through firewall**, then choose **Yes** when
+  Windows asks. Do this on every Windows computer that takes part. Without it, Windows lets the
+  app in only on Wi-Fi networks marked *private*, and pressing *Cancel* on Windows' own question
+  blocks the app completely.
+- **Linux:** open TCP ports 47821–47831 and UDP port 5353 if a firewall is running
+  (for example `sudo ufw allow 47821:47831/tcp && sudo ufw allow 5353/udp`).
+- **macOS:** allow Argument Mapper under **System Settings → Privacy & Security → Local Network**.
+- Some Wi-Fi networks (guest networks, many cafés and university networks) keep devices from
+  talking to each other ("client isolation"). Then use a home network or a phone hotspot.
+- The app picks the computer's real Wi-Fi or Ethernet address, not the ones made by WSL,
+  VirtualBox, VMware or a VPN. If a VPN is on, turn it off while sharing.
 
 ## Keyboard shortcuts
 

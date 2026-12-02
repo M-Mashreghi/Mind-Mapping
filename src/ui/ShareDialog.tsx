@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Editor } from '../editor';
-import { platform, Role } from '../platform/platform';
+import { FirewallStatus, platform, Role } from '../platform/platform';
 import { randomColor } from '../collab/session';
 import { Dialog } from './Dialogs';
 
@@ -92,6 +92,7 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
               {links.length > 1 ? (
                 <p className="share-address">Also reachable at: {links.slice(1).map((l) => <code key={l}>{l.replace('http://', '')}</code>)}</p>
               ) : null}
+              <FirewallNote />
             </section>
           ) : (
             <section>
@@ -186,6 +187,7 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
             <h3>Share this map</h3>
             <p className="muted">Others on the same Wi-Fi or office network can ask to join. You decide who gets in and whether they can edit. Your file stays on this computer and keeps saving here.</p>
             <button className="primary" disabled={busy} onClick={() => void run(() => editor.startHosting())}>Start sharing</button>
+            <FirewallNote />
           </section>
         ) : null}
         <section>
@@ -245,6 +247,42 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
         {error ? <p className="share-error" role="alert">{error}</p> : null}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * On Windows, the firewall often keeps the other laptop out: the Wi-Fi is marked public, or
+ * someone pressed Cancel on Windows' question. Offer to let the app in on every network.
+ */
+function FirewallNote() {
+  const fw = platform.firewall;
+  const [status, setStatus] = useState<FirewallStatus | 'working' | 'done' | 'failed' | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fw?.status().then((s) => live && setStatus(s)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [fw]);
+  if (!fw || !status || status === 'ok' || status === 'unsupported') return null;
+  if (status === 'done') return <p className="share-firewall ok" role="status">Argument Mapper is allowed through Windows Firewall on every network.</p>;
+  return (
+    <div className="share-firewall" role="note">
+      <p>
+        Windows Firewall can stop other computers from reaching Argument Mapper, especially on a Wi-Fi network marked as public.
+        Allow it on every network so others can find you and join. Windows will ask for permission.
+      </p>
+      {status === 'failed' ? <p className="share-error">Windows did not allow it. Press Allow again and choose Yes when Windows asks.</p> : null}
+      <button
+        disabled={status === 'working'}
+        onClick={() => {
+          setStatus('working');
+          void fw.allow().then((ok) => setStatus(ok ? 'done' : 'failed')).catch(() => setStatus('failed'));
+        }}
+      >
+        {status === 'working' ? 'Waiting for Windows…' : 'Allow through firewall'}
+      </button>
+    </div>
   );
 }
 

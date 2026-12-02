@@ -100,7 +100,8 @@
       "artifactName": "Argument-Mapper-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "Argument-Mapper-Portable-${version}.${ext}"
+      "artifactName": "Argument-Mapper-Portable-${version}.${ext}",
+      "unpackDirName": "ArgumentMapper"
     },
     "mac": {
       "target": [
