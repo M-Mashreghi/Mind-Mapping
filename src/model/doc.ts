@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { Comment, Reaction, Connection, DEFAULT_THEME, MapFile, MapNode, GroupKind, NodeStyle, Theme, isClaim, isGroup, STICKY, stanceOf, stickyW } from './types';
+import { Comment, Reaction, Connection, DEFAULT_THEME, MapFile, MapNode, GroupKind, NodeStyle, Theme, isClaim, isGroup, STICKY, CLAIM_SIZE, stanceOf, stickyW } from './types';
 
 type YNode = Y.Map<unknown>;
 
@@ -432,6 +432,16 @@ export class MapDoc {
     this.update(id, { w: nw, h: nh, x: Math.round((n.x ?? 0) + (nw - oldW) / 2) });
   }
 
+  /** Resize a claim box by hand; null sizes it to its text again. */
+  resizeClaim(id: string, size: { w: number; h: number } | null): void {
+    const n = this.get(id);
+    if (!isClaim(n)) return;
+    if (!size) return this.update(id, { w: undefined, h: undefined });
+    const w = Math.min(CLAIM_SIZE.maxW, Math.max(CLAIM_SIZE.minW, Math.round(size.w)));
+    const h = Math.min(CLAIM_SIZE.maxH, Math.max(CLAIM_SIZE.minH, Math.round(size.h)));
+    this.update(id, { w, h });
+  }
+
   setRootPosition(id: string, x: number, y: number): void {
     this.update(id, { x: Math.round(x), y: Math.round(y) });
   }
@@ -652,7 +662,7 @@ export class MapDoc {
         id, kind: c.kind, parent, order: this.orderAfter(parent), text: c.text ?? '',
         implicit: c.implicit || undefined, collapsed: c.collapsed || undefined,
         connector: c.connector, style: c.style, note: c.note, link: c.link, evidence:c.evidence, questions:c.questions, review:c.review, passage:c.passage, excerpt:c.excerpt,
-        ...(c.kind === 'sticky' && c.w ? { w: c.w, h: c.h } : {}),
+        ...((c.kind === 'sticky' || c.kind === 'claim') && c.w ? { w: c.w, h: c.h } : {}),
         ...(c.stance && (!parent || (isGroup(this.get(parent)) && this.get(parent)!.kind !== c.stance)) ? { stance: c.stance } : {}),
         ...extra,
       });

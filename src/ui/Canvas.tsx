@@ -11,7 +11,7 @@ function labelWidth(text: string, style?: ConnectorStyle): number {
   return (labelCtx ? labelCtx.measureText(text).width : text.length * size * 0.54) + 14;
 }
 import { arrowOf, connectorStroke, labelFont, labelLook } from '../model/connector';
-import { ArrowMode, ConnectorStyle, Connection, LineStyle, MapNode, STICKY, Theme, isConclusion, stanceOf } from '../model/types';
+import { ArrowMode, ConnectorStyle, Connection, LineStyle, MapNode, STICKY, CLAIM_SIZE, Theme, isConclusion, stanceOf } from '../model/types';
 import { LineAnchor, LineToolbar } from './LineToolbar';
 import { boxStyle, textStyle, themeVars } from '../theme';
 import { attach, dropLabel } from '../model/workspace';
@@ -34,6 +34,8 @@ interface DragState {
   dx: number;
   dy: number;
   target: string | null;
+  /** Dropping on the left or right edge of a premise puts the boxes beside it as co-premises. */
+  side?: 'before' | 'after';
   detachHint?: boolean;
   /** Touch: a tap on the box that was already selected starts typing in it. */
   tapEdit?: string;
@@ -302,6 +304,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const m = editor.screenToMap(p.x, p.y);
     const hit = hitTest(layout, m.x, m.y, d.moving, true);
     d.target = hit && d.ids.some((id) => doc.canMove(id, hit.id)) ? hit.id : null;
+    d.side = hit ? editor.besideSide(d.ids, hit.id, (m.x - hit.x) / hit.w) : undefined;
+    if (d.side) d.target = hit!.id;
     d.detachHint = !hit && !e.shiftKey && d.ids.some(id => { const n = doc.get(id); return n?.kind === 'claim' && n.parent; });
     setDrag({ ...d });
   };
@@ -341,6 +345,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const point = local(e);
     const mapPoint = editor.screenToMap(point.x, point.y);
     const hit = hitTest(layout, mapPoint.x, mapPoint.y, d.moving, true);
+    const side = hit ? editor.besideSide(d.ids, hit.id, (mapPoint.x - hit.x) / hit.w) : undefined;
+    if (hit && side) { editor.placeBeside(d.ids, hit.id, side); return; }
     const target = hit && d.ids.some(id => doc.canMove(id, hit.id)) ? hit.id : null;
     editor.drop(d.ids, target, (e.clientX - d.startX) / view.zoom, (e.clientY - d.startY) / view.zoom, !hit && !e.shiftKey);
   };
@@ -466,6 +472,10 @@ export function Canvas({ editor, onContextMenu }: Props) {
         {drag?.active && drag.target && (() => {
           const to=layout.boxes.get(drag.target), from=layout.boxes.get(drag.ids[0]), target=doc.get(drag.target);
           if(!to||!from||!target)return null;
+          if(drag.side){
+            const x=drag.side==='before'?to.x-12:to.x+to.w+8;
+            return <><span className="beside-bar" style={{left:x,top:to.y-4,height:to.h+8}}/><span className="idea-drop-preview beside-hint" style={{left:to.x,top:to.y-27}}>{drag.side==='before'?'⟵ ':''}Co-premise beside it{drag.side==='after'?' ⟶':''}</span></>;
+          }
           return <><svg className="edges" width="1" height="1" overflow="visible"><line x1={from.x+drag.dx+from.w/2} y1={from.y+drag.dy+from.h/2} x2={to.x+to.w/2} y2={to.y+to.h/2} stroke="var(--brand)" strokeDasharray="5 4"/></svg><span className="idea-drop-preview" style={{left:to.x,top:to.y-27}}>{dropLabel(target,doc.get(drag.ids[0]))}</span></>;
         })()}
         {wire && layout.boxes.has(wire.source) && <svg className="edges wire-preview" width="1" height="1" overflow="visible"><line x1={layout.boxes.get(wire.source)!.x+layout.boxes.get(wire.source)!.w} y1={layout.boxes.get(wire.source)!.y} x2={wire.x} y2={wire.y} stroke="var(--brand)" strokeWidth="2" strokeDasharray="6 5"/></svg>}
@@ -756,16 +766,20 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
   const { maxWidth: _max, ...text } = textStyle(node, theme);
   const placeholder = node.kind === 'sticky' ? 'Note' : 'Type a claim';
   const [resize, setResize] = useState<{ w: number; h: number } | null>(null);
-  const canResize = node.kind === 'sticky' && selected && !editor.readOnly && !editing;
+  const claim = node.kind === 'claim';
+  const canResize = (node.kind === 'sticky' || (claim && editor.selection.length === 1)) && selected && !editor.readOnly && !editing && !editor.presentation;
   const startResize = (e: import('react').PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const x0 = e.clientX, y0 = e.clientY, w0 = box.w, h0 = box.h, zoom = editor.view.zoom;
+    // A claim stays centred over its branch, so its width grows on both sides.
+    const k = claim ? 2 : 1;
+    const lim = claim ? { minW: CLAIM_SIZE.minW, maxW: CLAIM_SIZE.maxW, minH: CLAIM_SIZE.minH, maxH: CLAIM_SIZE.maxH } : { minW: STICKY.min, maxW: STICKY.max, minH: STICKY.min, maxH: STICKY.max };
     const size = (ev: PointerEvent) => ({
-      w: Math.min(STICKY.max, Math.max(STICKY.min, w0 + (ev.clientX - x0) / zoom)),
-      h: Math.min(STICKY.max, Math.max(STICKY.min, h0 + (ev.clientY - y0) / zoom)),
+      w: Math.min(lim.maxW, Math.max(lim.minW, w0 + k * (ev.clientX - x0) / zoom)),
+      h: Math.min(lim.maxH, Math.max(lim.minH, h0 + (ev.clientY - y0) / zoom)),
     });
     const move = (ev: PointerEvent) => setResize(size(ev));
     const up = (ev: PointerEvent) => {
@@ -774,7 +788,9 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       el.removeEventListener('pointercancel', up);
       const s = size(ev);
       setResize(null);
-      if (Math.abs(s.w - w0) > 1 || Math.abs(s.h - h0) > 1) editor.resizeSticky(node.id, s.w, s.h);
+      if (Math.abs(s.w - w0) <= 1 && Math.abs(s.h - h0) <= 1) return;
+      if (claim) editor.resizeClaim(node.id, s);
+      else editor.resizeSticky(node.id, s.w, s.h);
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
@@ -785,7 +801,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       data-node-id={box.id}
       className={cls}
       style={{
-        left: box.x + offset.dx,
+        left: box.x + offset.dx - (resize && claim ? (resize.w - box.w) / 2 : 0),
         top: box.y + offset.dy,
         width: resize?.w ?? box.w,
         minHeight: resize?.h ?? box.h,
@@ -809,7 +825,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       {label ? <span className="node-label">{label}</span> : null}
       {node.kind==='sticky'&&!editor.readOnly&&!editor.presentation&&!editing&&<span className="wire-handle" data-wire={node.id} title="Drag to connect this note to a box">↗</span>}
       {canResize ? (
-        <span className="sticky-resize" title="Drag to resize" aria-label="Resize note" onPointerDown={startResize} />
+        <span className={claim ? 'sticky-resize box-resize' : 'sticky-resize'} title="Drag to resize" aria-label={claim ? 'Resize box' : 'Resize note'} onPointerDown={startResize} onDoubleClick={claim ? (e) => { e.stopPropagation(); editor.resizeClaim(node.id, null); } : undefined} />
       ) : null}
       {node.note || node.link ? (
         <span className="node-badges">

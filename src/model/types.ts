@@ -47,7 +47,11 @@ export interface MapNode {
   /** Root/sticky only: position of the top-centre of the box, in map units. */
   x?: number;
   y?: number;
-  /** Sticky note only: its size in map units (a square paper note by default). */
+  /**
+   * Size in map units. A sticky note is a square paper note by default; a claim box sizes
+   * itself to its text unless someone resized it (its text then wraps inside this width,
+   * and h is the least height).
+   */
   w?: number;
   h?: number;
   /** Manual nudge applied to this node and everything below it. */
@@ -188,6 +192,13 @@ export const isClaim = (n: MapNode | undefined): boolean => !!n && n.kind === 'c
 export const STICKY = { size: 240, min: 120, max: 800 };
 export const stickyW = (n: MapNode): number => Math.min(STICKY.max, Math.max(STICKY.min, Math.round(n.w ?? STICKY.size)));
 export const stickyH = (n: MapNode): number => Math.min(STICKY.max, Math.max(STICKY.min, Math.round(n.h ?? n.w ?? STICKY.size)));
+
+/** Limits for a claim box resized by hand. */
+export const CLAIM_SIZE = { minW: 80, maxW: 640, minH: 36, maxH: 480 };
+export const claimW = (n: MapNode): number | undefined =>
+  n.kind === 'claim' && n.w ? Math.min(CLAIM_SIZE.maxW, Math.max(CLAIM_SIZE.minW, Math.round(n.w))) : undefined;
+export const claimH = (n: MapNode): number =>
+  n.kind === 'claim' && n.h ? Math.min(CLAIM_SIZE.maxH, Math.max(CLAIM_SIZE.minH, Math.round(n.h))) : 0;
 
 /** Claims and sticky notes: nodes that carry text in a box. */
 export const isTextNode = (n: MapNode | undefined): boolean => !!n && (n.kind === 'claim' || n.kind === 'sticky');

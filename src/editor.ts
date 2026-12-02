@@ -952,6 +952,38 @@ export class Editor {
     return true;
   }
 
+  /**
+   * Which side of a premise the dragged boxes would join as co-premises, from where the
+   * pointer is across it (0 = left edge, 1 = right edge). Only the outer quarter on
+   * each side counts; the middle makes a reason under the box as before.
+   */
+  besideSide(ids: string[], targetId: string, across: number): 'before' | 'after' | undefined {
+    if (this.readOnly || (across > 0.25 && across < 0.75)) return undefined;
+    const target = this.doc.get(targetId);
+    const group = this.doc.get(target?.parent);
+    if (target?.kind !== 'claim' || !group || !isGroup(group)) return undefined;
+    const roots = this.doc.selectionRoots(ids);
+    if (!roots.length || roots.includes(targetId)) return undefined;
+    if (!roots.every((id) => this.doc.get(id)?.kind === 'claim' && (this.doc.get(id)?.parent === group.id || this.doc.canMove(id, group.id)))) return undefined;
+    return across <= 0.25 ? 'before' : 'after';
+  }
+
+  /** Put the boxes into a premise's group, right before or after it, as co-premises. */
+  placeBeside(ids: string[], targetId: string, side: 'before' | 'after'): void {
+    if (this.readOnly) return this.flashReadOnly();
+    const groupId = this.doc.get(targetId)?.parent;
+    if (!groupId || !this.besideSide(ids, targetId, side === 'before' ? 0 : 1)) return;
+    const roots = this.doc.selectionRoots(ids);
+    this.doc.transact(() => {
+      for (const id of roots) if (this.doc.get(id)?.parent !== groupId) this.doc.move(id, groupId);
+      const rest = this.doc.children(groupId).filter((n) => !roots.includes(n.id));
+      const at = rest.findIndex((n) => n.id === targetId) + (side === 'after' ? 1 : 0);
+      const order = [...rest.slice(0, at).map((n) => n.id), ...roots, ...rest.slice(at).map((n) => n.id)];
+      order.forEach((id, i) => this.doc.update(id, { order: i + 1, dx: undefined, dy: undefined }));
+    });
+    this.select(roots);
+  }
+
   drop(ids: string[], targetId: string | null, ddx: number, ddy: number, detachOnBlank = false): void {
     if (this.readOnly) return this.flashReadOnly();
     ids = this.doc.selectionRoots(ids);
@@ -1453,6 +1485,22 @@ export class Editor {
     this.doc.undo.stopCapturing();
     this.doc.resizeSticky(id, w, h);
     this.doc.undo.stopCapturing();
+  }
+
+  /** Resize a claim box from its corner handle; null fits it to its text again. */
+  resizeClaim(id: string, size: { w: number; h: number } | null): void {
+    if (this.readOnly) return this.flashReadOnly();
+    this.doc.undo.stopCapturing();
+    this.doc.resizeClaim(id, size);
+    this.doc.undo.stopCapturing();
+  }
+
+  /** Fit the selected boxes to their text again. */
+  resetSize(): void {
+    if (this.readOnly) return this.flashReadOnly();
+    this.doc.transact(() => {
+      for (const id of this.selection) if (this.doc.get(id)?.kind === 'claim') this.doc.resizeClaim(id, null);
+    });
   }
 
   setTool(tool: 'select' | 'pan'): void {

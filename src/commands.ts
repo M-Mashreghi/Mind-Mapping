@@ -103,6 +103,8 @@ const list: Command[] = [
   { id: 'edit.conclusion', label: 'Make Ultimate Conclusion', run: ed => ed.makeConclusion(),
     enabled: ed => { const n = ed.doc.get(ed.primary); return !!n && !ed.readOnly && (isGroup(n) || (n.kind === 'claim' && !!(n.parent || n.stance))); } },
   { id: 'edit.detach', label: 'Detach node', shortcut: 'D', run: (ed) => ed.detach(), enabled: selectionHasPremise },
+  { id: 'edit.resetSize', label: 'Fit box to its text', run: (ed) => ed.resetSize(),
+    enabled: (ed) => ed.selection.some((id) => { const n = ed.doc.get(id); return n?.kind === 'claim' && !!(n.w || n.h); }) },
   { id: 'edit.resetPosition', label: 'Reset node position', run: (ed) => ed.resetPosition(), enabled: hasSelection },
   { id: 'edit.find', label: 'Find…', shortcut: 'Ctrl+F', run: (ed) => ed.openFind() },
   { id: 'edit.note', label: 'Notes', shortcut: 'N', run: (ed) => ed.toggleNotes(true), enabled: hasSelection },
@@ -270,7 +272,7 @@ export const nodeContextMenu: MenuItem[] = [
   'edit.cut', 'edit.copy', 'edit.paste', '-',
   'edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle', '-',
   'edit.lineLabel', 'edit.implicit', 'edit.toReason', 'edit.toObjection', 'edit.conclusion', '-',
-  'edit.detach', 'edit.resetPosition', '-',
+  'edit.detach', 'edit.resetPosition', 'edit.resetSize', '-',
   'edit.delete',
 ];
 

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { FontSize, MapNode, Theme, isConclusion, stickyW } from './model/types';
+import { FontSize, MapNode, Theme, claimW, isConclusion, stickyW } from './model/types';
 
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/400-italic.css';
@@ -51,7 +51,7 @@ export function textStyle(node: MapNode, theme: Theme): CSSProperties {
     textDecoration: [s.underline ? 'underline' : '', s.strike ? 'line-through' : ''].filter(Boolean).join(' ') || 'none',
     direction: s.direction,
     textAlign: s.align ?? (s.direction==='rtl'?'right':s.direction==='ltr'?'left':'center'),
-    maxWidth: sticky ? stickyW(node) : size.maxWidth,
+    maxWidth: sticky ? stickyW(node) : claimW(node) ?? size.maxWidth,
     padding: sticky ? `${Math.round(px * 0.9)}px ${Math.round(px * 1.0)}px` : isRoot ? `${Math.round(px * 0.9)}px ${Math.round(px * 1.6)}px` : `${Math.round(px * 0.65)}px ${Math.round(px * 0.85)}px`,
   };
 }

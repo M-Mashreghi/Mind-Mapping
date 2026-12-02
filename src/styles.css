@@ -3069,3 +3069,30 @@ img.emoji {
 .actions-menu .menu-shortcut { color: rgba(241, 242, 245, 0.55); }
 .actions-menu .menu-check { color: #9aa6ff; }
 .actions-menu .menu-sep { background: rgba(255, 255, 255, 0.14); margin: 4px 8px; }
+
+/* Round corner handle that resizes a claim box. */
+.sticky-resize.box-resize {
+  right: -8px;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--brand);
+}
+.sticky-resize.box-resize:hover { transform: scale(1.2); }
+@media (pointer: coarse) {
+  .sticky-resize.box-resize { width: 22px; height: 22px; right: -12px; bottom: -12px; }
+}
+
+/* Where dragged boxes will land beside a premise as co-premises. */
+.beside-bar {
+  position: absolute;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--brand);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent);
+  pointer-events: none;
+  z-index: 8;
+}
+.idea-drop-preview.beside-hint { background: var(--brand); color: #fff; white-space: nowrap; }

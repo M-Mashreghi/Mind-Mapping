@@ -21,6 +21,10 @@ nested rebuttals, then share the map with people on your network.
 
 **Move or detach a premise.** Drop a premise on empty canvas to unlink it. A free reason stays green and a free objection stays red, without a conclusion number or a line to its former conclusion. Drop it onto a claim to attach it again. To recover a box previously turned into a conclusion by version 0.5.1, select it and choose **Workspace → Build → Make unlinked reason**. Its children move with it and the original bracket resizes. Hold Shift while releasing to keep the premise attached. Undo restores its previous position and relationship.
 
+**Resize a box.** Select a claim and drag the round handle at its bottom-right corner. The text wraps inside the new width, and the box stays centered over its branch. Double-click the handle, or choose **Actions → Fit box to its text**, to size it to its text again.
+
+**Put boxes side by side or one under another.** Drag a box onto another box: drop it on the middle to make it a reason under that box, or on the left or right edge of a premise to make it a co-premise beside it. A blue bar shows which side it will join before you let go.
+
 **Switch sides.** Hover over a premise and click its green + or red − switch. With several co-premises this changes only the hovered premise. Hover over the group's bracket to switch the whole group.
 
 ### Work with several boxes
