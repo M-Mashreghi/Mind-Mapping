@@ -185,6 +185,7 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
           <span className="tb-sep" />
         </>
       )}
+      {inline || sticky ? null : <button title="Add a sticky note on this box (Alt+N)" aria-label="Add sticky note" onClick={() => { close(); editor.addSticky(); }}><StickyIcon /></button>}
       {inline ? null : <button className={editor.connecting ? 'on' : ''} title="Draw an arrow to another box (or Alt+Click it)" aria-label="Connect to another box" onClick={() => editor.startConnecting()}><ConnectIcon /></button>}
       {inline ? null : <span className="tb-sep" />}
       {inline ? null : <button className="tb-more" title="Actions" aria-label="More actions" onClick={(e) => {
@@ -226,6 +227,10 @@ function LinkIcon() {
 
 function NoteIcon() {
   return <svg {...svg}><path d="M4 3h10v8l-4 4H4z" /><path d="M10 15v-4h4" /><path d="M6.5 6.5h5M6.5 9h3" /></svg>;
+}
+
+function StickyIcon() {
+  return <svg {...svg}><path d="M3.5 3.5h11v7l-4 4h-7z" /><path d="M10.5 14.5v-4h4" /><path d="M6.5 7h5M6.5 9.5h3" /></svg>;
 }
 
 function ConnectIcon() {
