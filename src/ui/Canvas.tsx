@@ -430,10 +430,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
   const reactions = editor.showComments ? doc.reactionsByNode() : new Map<string, Map<string, string[]>>();
   const me = editor.user?.name ?? 'Me';
 
-  const grid = 24 * view.zoom;
-  const style: React.CSSProperties = editor.showGrid
-    ? { ...themeVars(theme), backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }
-    : { ...themeVars(theme), backgroundImage: 'none' };
+  const style: React.CSSProperties = { ...themeVars(theme), ...canvasPattern(editor.showGrid ? theme.pattern : 'plain', view) };
 
   return (
     <div
@@ -938,4 +935,27 @@ function LinkIcon() {
       <path d="M6.5 9.5l3-3 M7 4.5l1.2-1.2a2.8 2.8 0 014 4L11 8.5 M9 11.5l-1.2 1.2a2.8 2.8 0 01-4-4L5 7.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
+}
+
+/** The background drawn behind the map, moving and scaling with it. */
+export function canvasPattern(pattern: string | undefined, view: { x: number; y: number; zoom: number }): React.CSSProperties {
+  const g = 24 * view.zoom, at = `${view.x}px ${view.y}px`;
+  const line = (deg: number, w = 1) => `linear-gradient(${deg}deg, var(--grid) ${w}px, transparent ${w}px)`;
+  switch (pattern) {
+    case 'plain':
+      return { backgroundImage: 'none' };
+    case 'grid':
+      return { backgroundImage: `${line(0)}, ${line(90)}`, backgroundSize: `${g}px ${g}px`, backgroundPosition: at };
+    case 'graph':
+      // Fine squares with a stronger line every fifth square, like graph paper.
+      return {
+        backgroundImage: `${line(0)}, ${line(90)}, ${line(0)}, ${line(90)}`,
+        backgroundSize: `${g}px ${g}px, ${g}px ${g}px, ${g * 5}px ${g * 5}px, ${g * 5}px ${g * 5}px`,
+        backgroundPosition: at,
+      };
+    case 'lines':
+      return { backgroundImage: line(0), backgroundSize: `${g}px ${g * 1.25}px`, backgroundPosition: at };
+    default:
+      return { backgroundSize: `${g}px ${g}px`, backgroundPosition: at };
+  }
 }

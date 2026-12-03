@@ -1,3 +1,5 @@
+import { canvasPattern } from './Canvas';
+import type { CanvasPattern } from '../model/types';
 import { useEffect, useState } from 'react';
 import { Editor } from '../editor';
 import { ColorSet, FontSize, Theme } from '../model/types';
@@ -6,6 +8,14 @@ import { readColors } from '../export/svg';
 import { Dialog } from './Dialogs';
 
 type Tab = 'layout' | 'color' | 'text' | 'shape';
+
+const PATTERNS: { value: CanvasPattern; label: string }[] = [
+  { value: 'dots', label: 'Dots' },
+  { value: 'grid', label: 'Grid' },
+  { value: 'graph', label: 'Graph paper' },
+  { value: 'lines', label: 'Lines' },
+  { value: 'plain', label: 'Plain' },
+];
 
 function Choice<T extends string | number | boolean>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
@@ -87,6 +97,16 @@ export function ThemePanel({ editor, onClose }: { editor: Editor; onClose: () =>
           <>
             <h3>Canvas</h3>
             <ColorField label="Background" value={t.canvas} fallback={palette.bg} onChange={(canvas) => set({ canvas })} />
+            <h3>Background pattern</h3>
+            <div className="pattern-choices" role="radiogroup" aria-label="Background pattern">
+              {PATTERNS.map((p) => (
+                <button key={p.value} type="button" role="radio" aria-checked={t.pattern === p.value} className={t.pattern === p.value ? 'on' : ''}
+                  onClick={() => set({ pattern: p.value })} title={p.label}>
+                  <span className="pattern-swatch" style={{ ...canvasPattern(p.value, { x: 0, y: 0, zoom: 0.5 }), backgroundColor: t.canvas || palette.bg }} />
+                  {p.label}
+                </button>
+              ))}
+            </div>
             <ColorSetFields title="Reasons (support)" set={t.reason} defaults={{text:palette.reasonInk,fill:palette.reasonFill,border:palette.reasonLine}} onChange={(reason) => set({ reason })} />
             <ColorSetFields title="Objections" set={t.objection} defaults={{text:palette.objectionInk,fill:palette.objectionFill,border:palette.objectionLine}} onChange={(objection) => set({ objection })} />
             <ColorSetFields title="Root claim" set={t.root} defaults={{text:t.root.fill ? readableOn(t.root.fill) : palette.rootInk,fill:palette.rootFill,border:palette.rootLine}} onChange={(root) => set({ root })} />

@@ -140,6 +140,8 @@ export interface ColorSet {
   text: string;
 }
 
+export type CanvasPattern = 'dots' | 'grid' | 'graph' | 'lines' | 'plain';
+
 export interface Theme {
   mapStyle: 'standard' | 'bold';
   density: 'compact' | 'comfortable';
@@ -151,6 +153,8 @@ export interface Theme {
   font: string;
   fontSize: FontSize;
   canvas: string;
+  /** What is drawn on the empty canvas behind the map. */
+  pattern: CanvasPattern;
   reason: ColorSet;
   objection: ColorSet;
   root: ColorSet;
@@ -170,6 +174,7 @@ export const DEFAULT_THEME: Theme = {
   font: 'system',
   fontSize: 's',
   canvas: '',
+  pattern: 'dots',
   reason: { fill: '', border: '', text: '' },
   objection: { fill: '', border: '', text: '' },
   root: { fill: '', border: '', text: '' },
