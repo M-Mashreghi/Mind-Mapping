@@ -1,11 +1,12 @@
+import { attachPicture } from './pickImage';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
 import { FontSize, REACTIONS } from '../model/types';
-import { FONT_SIZES, PALETTE } from '../theme';
+import { FONTS, FONT_SIZES, PALETTE, fontCss } from '../theme';
 import { useDismiss } from './Menu';
 import { Emoji } from './Emoji';
 
-type Pop = 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
+type Pop = 'image' | 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
 
 /**
  * Floating toolbar above the selected box or sticky note. Each group of related settings
@@ -39,7 +40,11 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
   const sticky = node.kind === 'sticky';
   const toggle = (p: Exclude<Pop, null>) => setPop(pop === p ? null : p);
   const size = style.size ?? editor.doc.theme.fontSize;
+  const defaultFont = sticky ? 'hand' : editor.doc.theme.font;
+  const currentFont = style.font ?? defaultFont;
   const align = style.align ?? 'center';
+
+  const attachImage = () => attachPicture(editor, node.id);
 
   const swatches = (key: 'fill' | 'border' | 'color', label: string) => (
     <div className="tb-swatch-group">
@@ -82,6 +87,24 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
         ) : null}
       </div>
       <span className="tb-sep" />
+      <div className="tb-item">
+        <button className="tb-drop" title="Font" aria-label="Font" aria-expanded={pop === 'font'} onClick={() => toggle('font')}>
+          <span className="tb-glyph" style={{ fontFamily: fontCss(currentFont) }}>Aa</span><Caret />
+        </button>
+        {pop === 'font' ? (
+          <div className="popover tb-list tb-fonts" role="listbox" aria-label="Font">
+            <button className={!style.font ? 'on' : ''} role="option" aria-selected={!style.font} onClick={() => { editor.setStyle({ font: undefined }); close(); }}>
+              <span className="tb-check">{!style.font ? '✓' : ''}</span>Default ({FONTS.find((f) => f.id === defaultFont)?.label})
+            </button>
+            {FONTS.filter((f) => f.id !== 'vazir').map((f) => (
+              <button key={f.id} className={style.font === f.id ? 'on' : ''} role="option" aria-selected={style.font === f.id}
+                onClick={() => { editor.setStyle({ font: f.id }); close(); }}>
+                <span className="tb-check">{style.font === f.id ? '✓' : ''}</span><span style={{ fontFamily: f.css, fontSize: 16 }}>{f.label.replace(/ \(.*\)$/, '')}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <div className="tb-item">
         <button className="tb-drop tb-size" title="Text size (T / Shift+T)" aria-label="Font size" aria-expanded={pop === 'size'} onClick={() => toggle('size')}>
           {FONT_SIZES[size].label}<Caret />
@@ -165,6 +188,19 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
           <span className="tb-sep" />
         </>
       )}
+      {inline || sticky ? null : (
+        <div className="tb-item">
+          <button className={node.image ? 'on' : ''} title={node.image ? 'Picture' : 'Attach a picture to this box'} aria-label="Picture" aria-expanded={pop === 'image'}
+            onClick={() => node.image ? toggle('image') : attachImage()}><ImageIcon /></button>
+          {pop === 'image' ? (
+            <div className="popover tb-list" role="menu" aria-label="Picture">
+              <button role="menuitem" onClick={() => { close(); attachImage(); }}>Replace picture…</button>
+              <button role="menuitem" onClick={() => { close(); editor.setImage(node.id, null); }}>Remove picture</button>
+            </div>
+          ) : null}
+        </div>
+      )}
+      {inline || sticky ? null : <button title="Add a sticky note on this box (Alt+N)" aria-label="Add sticky note" onClick={() => { close(); editor.addSticky(); }}><StickyIcon /></button>}
       {inline ? null : <button className={editor.connecting ? 'on' : ''} title="Draw an arrow to another box (or Alt+Click it)" aria-label="Connect to another box" onClick={() => editor.startConnecting()}><ConnectIcon /></button>}
       {inline ? null : <span className="tb-sep" />}
       {inline ? null : <button className="tb-more" title="Actions" aria-label="More actions" onClick={(e) => {
@@ -206,6 +242,14 @@ function LinkIcon() {
 
 function NoteIcon() {
   return <svg {...svg}><path d="M4 3h10v8l-4 4H4z" /><path d="M10 15v-4h4" /><path d="M6.5 6.5h5M6.5 9h3" /></svg>;
+}
+
+function ImageIcon() {
+  return <svg {...svg}><rect x="2.5" y="3.5" width="13" height="11" rx="1.5" /><circle cx="6.5" cy="7.5" r="1.3" /><path d="M3 13l4-4 3 3 2-2 3.5 3.5" /></svg>;
+}
+
+function StickyIcon() {
+  return <svg {...svg}><path d="M3.5 3.5h11v7l-4 4h-7z" /><path d="M10.5 14.5v-4h4" /><path d="M6.5 7h5M6.5 9.5h3" /></svg>;
 }
 
 function ConnectIcon() {

@@ -1,5 +1,5 @@
 import { ClipNode, MapDoc, newMapFile } from './model/doc';
-import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode } from './model/types';
+import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode, STICKY } from './model/types';
 import { importMindMup } from './model/mindmup';
 import { selectedLayout } from './model/reasoning';
 import { buildSvg, readColors, svgToPng } from './export/svg';
@@ -1320,15 +1320,51 @@ export class Editor {
     this.doc.setLink(id, clean);
   }
 
+  /** Attach a picture to a box (shown above its text), or remove it with null. */
+  setImage(id: string, image: { src: string; w: number; h: number } | null): void {
+    if (this.readOnly) return this.flashReadOnly();
+    const n = this.doc.get(id);
+    if (!n || n.kind !== 'claim') return;
+    this.commitEditing();
+    this.doc.update(id, { image: image ?? undefined });
+    this.doc.undo.stopCapturing();
+    this.layoutVersion = -1;
+    this.emit();
+  }
+
+  /**
+   * Add a sticky note. With a box selected (and no spot given) the note goes beside that
+   * box, clear of other boxes, and is tied to it by a dashed line, so it reads as a note
+   * on that box.
+   */
   addSticky(at?: { x: number; y: number }): void {
+    if (this.readOnly) return this.flashReadOnly();
     this.commitEditing();
     let p = at;
+    const owner = !at && this.primary && this.doc.get(this.primary) && this.doc.get(this.primary)!.kind !== 'sticky' ? this.primary : null;
     if (!p) {
-      const b = this.primary ? this.layout.boxes.get(this.primary) : undefined;
-      p = b ? { x: b.x + b.w + 140, y: b.y } : this.screenToMap(this.viewport.w / 2, this.viewport.h / 3);
+      const b = owner ? this.layout.boxes.get(owner) : undefined;
+      p = b ? this.freeSpotBeside(b) : this.screenToMap(this.viewport.w / 2, this.viewport.h / 3);
     }
-    const id = this.doc.addSticky('', p.x, p.y);
+    const id = this.doc.transact(() => {
+      const id = this.doc.addSticky('', p!.x, p!.y);
+      if (owner) this.doc.addConnection(owner, id);
+      return id;
+    });
     this.afterInsert(id);
+  }
+
+  /** A spot to the right of a box for a new note (x is the note's centre), stepping down past anything already there. */
+  private freeSpotBeside(b: { x: number; y: number; w: number; h: number }): { x: number; y: number } {
+    const W = STICKY.size, H = STICKY.size, left = b.x + b.w + 70;
+    let y = b.y;
+    for (let i = 0; i < 20; i++) {
+      const hit = [...this.layout.boxes.values()].find(o =>
+        o.x < left + W + 16 && o.x + o.w + 16 > left && o.y < y + H + 16 && o.y + o.h + 16 > y);
+      if (!hit) break;
+      y = hit.y + hit.h + 24;
+    }
+    return { x: left + W / 2, y };
   }
 
   /** Alt+Click: connect the selected node to another node. */
