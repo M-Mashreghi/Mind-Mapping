@@ -11,6 +11,20 @@ import '@fontsource/merriweather/400.css';
 import '@fontsource/merriweather/700.css';
 import '@fontsource/caveat/400.css';
 import '@fontsource/caveat/700.css';
+import '@fontsource/nunito/400.css';
+import '@fontsource/nunito/700.css';
+import '@fontsource/lora/400.css';
+import '@fontsource/lora/700.css';
+import '@fontsource/roboto-slab/400.css';
+import '@fontsource/roboto-slab/700.css';
+import '@fontsource/playfair-display/400.css';
+import '@fontsource/playfair-display/700.css';
+import '@fontsource/comic-neue/400.css';
+import '@fontsource/comic-neue/700.css';
+import '@fontsource/architects-daughter/400.css';
+import '@fontsource/patrick-hand/400.css';
+import '@fontsource/dancing-script/400.css';
+import '@fontsource/dancing-script/700.css';
 
 /** Fonts ship with the app so maps look the same offline and on every machine. */
 export const FONTS: { id: string; label: string; css: string }[] = [
@@ -19,6 +33,15 @@ export const FONTS: { id: string; label: string; css: string }[] = [
   { id: 'serif', label: 'Merriweather', css: "'Merriweather', 'Vazirmatn', Georgia, serif" },
   { id: 'hand', label: 'Caveat (handwriting)', css: "'Caveat', 'Vazirmatn', cursive" },
   { id: 'mono', label: 'Monospace', css: "ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', monospace" },
+  // English fonts for boxes and sticky notes; Persian text in them falls back to Vazirmatn.
+  { id: 'nunito', label: 'Nunito', css: "'Nunito', 'Vazirmatn', sans-serif" },
+  { id: 'lora', label: 'Lora', css: "'Lora', 'Vazirmatn', Georgia, serif" },
+  { id: 'slab', label: 'Roboto Slab', css: "'Roboto Slab', 'Vazirmatn', serif" },
+  { id: 'playfair', label: 'Playfair Display', css: "'Playfair Display', 'Vazirmatn', serif" },
+  { id: 'comic', label: 'Comic Neue', css: "'Comic Neue', 'Vazirmatn', cursive" },
+  { id: 'architect', label: 'Architects Daughter', css: "'Architects Daughter', 'Vazirmatn', cursive" },
+  { id: 'patrick', label: 'Patrick Hand', css: "'Patrick Hand', 'Vazirmatn', cursive" },
+  { id: 'dancing', label: 'Dancing Script', css: "'Dancing Script', 'Vazirmatn', cursive" },
 ];
 
 export const fontCss = (id: string) => (FONTS.find((f) => f.id === id) ?? FONTS[0]).css;
@@ -40,10 +63,12 @@ export function textStyle(node: MapNode, theme: Theme): CSSProperties {
   const rootSize = order[Math.min(order.length - 1, order.indexOf(theme.fontSize) + (theme.mapStyle === 'bold' ? 2 : 1))];
   const size = FONT_SIZES[s.size ?? (isRoot ? rootSize : theme.fontSize)];
   const sticky = node.kind === 'sticky';
-  const hand = theme.font === 'hand' || sticky;
+  const font = s.font ?? (sticky ? 'hand' : theme.font);
+  // Caveat runs small, so it is drawn a few pixels larger.
+  const hand = font === 'hand';
   const px = hand ? size.px + 4 : size.px;
   return {
-    fontFamily: fontCss(sticky ? 'hand' : theme.font),
+    fontFamily: fontCss(font),
     fontSize: px,
     lineHeight: `${Math.round(px * 1.43)}px`,
     fontWeight: s.bold || (theme.mapStyle === 'bold' && isRoot) ? 700 : isRoot ? 600 : 400,

@@ -3132,3 +3132,5 @@ img.emoji {
 .line-toolbar > button.lt-add-objection { color: #ff6b6b; }
 .line-toolbar > button.lt-add-reason:hover { background: rgba(81, 207, 102, 0.16); }
 .line-toolbar > button.lt-add-objection:hover { background: rgba(255, 107, 107, 0.16); }
+.node-toolbar .tb-fonts { min-width: 210px; max-height: 360px; overflow-y: auto; }
+.node-toolbar .tb-fonts .tb-check { width: 16px; display: inline-block; color: #9aa6ff; }

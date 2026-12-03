@@ -356,11 +356,16 @@ export function Canvas({ editor, onContextMenu }: Props) {
 
   const onDoubleClick = (e: React.MouseEvent) => {
     if (editor.presentation) return;
-    const target = (e.target as HTMLElement).closest<HTMLElement>('[data-node-id]');
-    const id = target?.dataset.nodeId;
+    // The canvas captures the pointer while a box is pressed, so the double-click can be
+    // reported on the canvas itself: look up what is really under the pointer too.
+    const p0 = local(e), m0 = editor.screenToMap(p0.x, p0.y);
+    const under = (e.target as HTMLElement).closest<HTMLElement>('[data-node-id]')
+      ?? document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-node-id]');
+    const boxHit = hitTest(layout, m0.x, m0.y);
+    const id = under?.dataset.nodeId ?? (boxHit && (boxHit.kind === 'claim' || boxHit.kind === 'sticky') ? boxHit.id : undefined);
     if (id) {
       const k = doc.get(id)?.kind;
-      if ((k === 'claim' || k === 'sticky') && !editor.readOnly) editor.startEditing(id);
+      if ((k === 'claim' || k === 'sticky') && !editor.readOnly) { editor.select([id]); editor.startEditing(id); }
       else if ((k === 'reason' || k === 'objection') && !editor.readOnly) editor.editLineLabel(id);
       return;
     }

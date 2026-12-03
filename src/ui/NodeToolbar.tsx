@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
 import { FontSize, REACTIONS } from '../model/types';
-import { FONT_SIZES, PALETTE } from '../theme';
+import { FONTS, FONT_SIZES, PALETTE, fontCss } from '../theme';
 import { useDismiss } from './Menu';
 import { Emoji } from './Emoji';
 
-type Pop = 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
+type Pop = 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
 
 /**
  * Floating toolbar above the selected box or sticky note. Each group of related settings
@@ -39,6 +39,8 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
   const sticky = node.kind === 'sticky';
   const toggle = (p: Exclude<Pop, null>) => setPop(pop === p ? null : p);
   const size = style.size ?? editor.doc.theme.fontSize;
+  const defaultFont = sticky ? 'hand' : editor.doc.theme.font;
+  const currentFont = style.font ?? defaultFont;
   const align = style.align ?? 'center';
 
   const swatches = (key: 'fill' | 'border' | 'color', label: string) => (
@@ -82,6 +84,24 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
         ) : null}
       </div>
       <span className="tb-sep" />
+      <div className="tb-item">
+        <button className="tb-drop" title="Font" aria-label="Font" aria-expanded={pop === 'font'} onClick={() => toggle('font')}>
+          <span className="tb-glyph" style={{ fontFamily: fontCss(currentFont) }}>Aa</span><Caret />
+        </button>
+        {pop === 'font' ? (
+          <div className="popover tb-list tb-fonts" role="listbox" aria-label="Font">
+            <button className={!style.font ? 'on' : ''} role="option" aria-selected={!style.font} onClick={() => { editor.setStyle({ font: undefined }); close(); }}>
+              <span className="tb-check">{!style.font ? '✓' : ''}</span>Default ({FONTS.find((f) => f.id === defaultFont)?.label})
+            </button>
+            {FONTS.filter((f) => f.id !== 'vazir').map((f) => (
+              <button key={f.id} className={style.font === f.id ? 'on' : ''} role="option" aria-selected={style.font === f.id}
+                onClick={() => { editor.setStyle({ font: f.id }); close(); }}>
+                <span className="tb-check">{style.font === f.id ? '✓' : ''}</span><span style={{ fontFamily: f.css, fontSize: 16 }}>{f.label.replace(/ \(.*\)$/, '')}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <div className="tb-item">
         <button className="tb-drop tb-size" title="Text size (T / Shift+T)" aria-label="Font size" aria-expanded={pop === 'size'} onClick={() => toggle('size')}>
           {FONT_SIZES[size].label}<Caret />

@@ -7,6 +7,8 @@ export type FontSize = 'xs' | 's' | 'm' | 'l' | 'xl';
 /** Per-node overrides of the map theme. */
 export interface NodeStyle {
   direction?: 'ltr' | 'rtl';
+  /** One of the FONTS ids; unset uses the map's font (handwriting on sticky notes). */
+  font?: string;
   fill?: string;
   border?: string;
   color?: string;

@@ -12,6 +12,34 @@ import merriRegular from '@fontsource/merriweather/files/merriweather-latin-400-
 import merriBold from '@fontsource/merriweather/files/merriweather-latin-700-normal.woff2?url';
 import caveatRegular from '@fontsource/caveat/files/caveat-latin-400-normal.woff2?url';
 import caveatBold from '@fontsource/caveat/files/caveat-latin-700-normal.woff2?url';
+import nunito from '@fontsource/nunito/files/nunito-latin-400-normal.woff2?url';
+import nunitoBold from '@fontsource/nunito/files/nunito-latin-700-normal.woff2?url';
+import lora from '@fontsource/lora/files/lora-latin-400-normal.woff2?url';
+import loraBold from '@fontsource/lora/files/lora-latin-700-normal.woff2?url';
+import slab from '@fontsource/roboto-slab/files/roboto-slab-latin-400-normal.woff2?url';
+import slabBold from '@fontsource/roboto-slab/files/roboto-slab-latin-700-normal.woff2?url';
+import playfair from '@fontsource/playfair-display/files/playfair-display-latin-400-normal.woff2?url';
+import playfairBold from '@fontsource/playfair-display/files/playfair-display-latin-700-normal.woff2?url';
+import comic from '@fontsource/comic-neue/files/comic-neue-latin-400-normal.woff2?url';
+import comicBold from '@fontsource/comic-neue/files/comic-neue-latin-700-normal.woff2?url';
+import architect from '@fontsource/architects-daughter/files/architects-daughter-latin-400-normal.woff2?url';
+import patrick from '@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2?url';
+import dancing from '@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff2?url';
+import dancingBold from '@fontsource/dancing-script/files/dancing-script-latin-700-normal.woff2?url';
+
+/** Font files to embed in an exported image, by FONTS id. */
+const FONT_FILES: Record<string, [string, string, number][]> = {
+  serif: [['Merriweather', merriRegular, 400], ['Merriweather', merriBold, 700]],
+  hand: [['Caveat', caveatRegular, 400], ['Caveat', caveatBold, 700]],
+  nunito: [['Nunito', nunito, 400], ['Nunito', nunitoBold, 700]],
+  lora: [['Lora', lora, 400], ['Lora', loraBold, 700]],
+  slab: [['Roboto Slab', slab, 400], ['Roboto Slab', slabBold, 700]],
+  playfair: [['Playfair Display', playfair, 400], ['Playfair Display', playfairBold, 700]],
+  comic: [['Comic Neue', comic, 400], ['Comic Neue', comicBold, 700]],
+  architect: [['Architects Daughter', architect, 400]],
+  patrick: [['Patrick Hand', patrick, 400]],
+  dancing: [['Dancing Script', dancing, 400], ['Dancing Script', dancingBold, 700]],
+};
 
 /** Colours resolved from the live CSS variables, so exports match light or dark mode. */
 export interface Colors {
@@ -133,16 +161,14 @@ async function toDataUrl(url: string): Promise<string> {
   return `data:font/woff2;base64,${btoa(bin)}`;
 }
 
-async function fontFaces(theme: Theme, hasSticky: boolean): Promise<string> {
+async function fontFaces(theme: Theme, used: Set<string>): Promise<string> {
   const faces: [string, string, number][] = [
     ['Inter', interRegular, 400],
     ['Inter', interBold, 700],
     ['Vazirmatn', vazirArabic, 400],
     ['Vazirmatn', vazirArabicBold, 700],
   ];
-  if (theme.font === 'serif') faces.push(['Merriweather', merriRegular, 400], ['Merriweather', merriBold, 700]);
-  // Sticky notes are always handwritten.
-  if (theme.font === 'hand' || hasSticky) faces.push(['Caveat', caveatRegular, 400], ['Caveat', caveatBold, 700]);
+  for (const id of new Set([theme.font, ...used])) faces.push(...(FONT_FILES[id] ?? []));
   try {
     const rules = await Promise.all(
       faces.map(async ([family, url, weight]) => `@font-face{font-family:'${family}';font-weight:${weight};src:url(${await toDataUrl(url)}) format('woff2');}`),
@@ -181,8 +207,8 @@ export async function buildSvg(input: SvgInput): Promise<{ svg: string; width: n
   const radius = Math.min(theme.radius, 30);
   const parts: string[] = [];
 
-  const hasSticky = nodes.some((n) => n.kind === 'sticky');
-  const fonts = input.embedFonts ? await fontFaces(theme, hasSticky) : '';
+  const used = new Set(nodes.flatMap((n) => n.kind === 'sticky' ? [n.style?.font ?? 'hand'] : n.kind === 'claim' && n.style?.font ? [n.style.font] : []));
+  const fonts = input.embedFonts ? await fontFaces(theme, used) : '';
   // Measure with the real fonts, or the text wraps differently from the screen.
   try {
     const families = new Set(nodes.filter((n) => n.kind === 'claim' || n.kind === 'sticky').map((n) => String(textStyle(n, theme).fontFamily)));
