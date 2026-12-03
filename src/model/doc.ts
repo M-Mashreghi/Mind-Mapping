@@ -248,6 +248,15 @@ export class MapDoc {
     return id;
   }
 
+  /** Bend a free connection: its middle moves by (x, y) from straight; null straightens it. */
+  setConnectionBend(id: string, bend: { x: number; y: number } | null): void {
+    const c = this.connections.get(id);
+    if (!c) return;
+    const { bend: _old, ...rest } = c;
+    this.transact(() => this.connections.set(id, bend && (Math.abs(bend.x) > 2 || Math.abs(bend.y) > 2)
+      ? { ...rest, bend: { x: Math.round(bend.x), y: Math.round(bend.y) } } : rest));
+  }
+
   removeConnection(id: string): void {
     this.transact(() => this.connections.delete(id));
   }

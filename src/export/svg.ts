@@ -1,4 +1,4 @@
-import { arrowOf, connectorStroke, labelFont, labelLook } from '../model/connector';
+import { arrowOf, bentPath, connectorStroke, labelFont, labelLook } from '../model/connector';
 import type { ConnectorStyle } from '../model/types';
 import { LayoutResult, placeLineLabels } from '../layout/layout';
 import { Connection, MapNode, Theme, isConclusion, stanceOf } from '../model/types';
@@ -373,8 +373,9 @@ export async function buildSvg(input: SvgInput): Promise<{ svg: string; width: n
     const arrows = conn.connector?.arrow || conn.connector?.width
       ? arrowAttributes(`ac${conn.id}`, conn.connector, c.ink3, 1.5, sticky ? 'none' : 'end')
       : sticky ? '' : ' marker-end="url(#al)"';
-    parts.push(`<path d="M${p1.x} ${p1.y} L${p2.x} ${p2.y}" fill="none" ${lineAttributes(conn.connector,c.ink3,1.5,'6 5')}${arrows}/>`);
-    if (conn.label) parts.push(`<text x="${(p1.x+p2.x)/2}" y="${(p1.y+p2.y)/2-5}" text-anchor="middle" direction="${isRtl(conn.label) ? 'rtl' : 'ltr'}" ${conn.connector?.label ? textAttributes(conn.connector, c.ink) : `font-family="sans-serif" font-size="13" fill="${c.ink}"`} stroke="${c.bg}" stroke-width="4" paint-order="stroke">${esc(conn.label)}</text>`);
+    const bent = bentPath(p1, p2, conn.bend);
+    parts.push(`<path d="${bent.d}" fill="none" ${lineAttributes(conn.connector,c.ink3,1.5,'6 5')}${arrows}/>`);
+    if (conn.label) parts.push(`<text x="${bent.mid.x}" y="${bent.mid.y-5}" text-anchor="middle" direction="${isRtl(conn.label) ? 'rtl' : 'ltr'}" ${conn.connector?.label ? textAttributes(conn.connector, c.ink) : `font-family="sans-serif" font-size="13" fill="${c.ink}"`} stroke="${c.bg}" stroke-width="4" paint-order="stroke">${esc(conn.label)}</text>`);
   }
 
   parts.push('</g></svg>');

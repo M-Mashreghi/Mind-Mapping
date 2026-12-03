@@ -3134,3 +3134,14 @@ img.emoji {
 .line-toolbar > button.lt-add-objection:hover { background: rgba(255, 107, 107, 0.16); }
 .node-toolbar .tb-fonts { min-width: 210px; max-height: 360px; overflow-y: auto; }
 .node-toolbar .tb-fonts .tb-check { width: 16px; display: inline-block; color: #9aa6ff; }
+
+/* Drag the middle of a selected free line to bend it. */
+.bend-handle {
+  fill: var(--surface);
+  stroke: var(--brand);
+  stroke-width: 2.5;
+  cursor: grab;
+  pointer-events: all;
+}
+.bend-handle:hover { fill: var(--brand-soft); }
+@media (pointer: coarse) { .bend-handle { r: 11; } }

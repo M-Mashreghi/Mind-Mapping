@@ -104,6 +104,8 @@ export interface Connection {
   from: string;
   to: string;
   label?: string;
+  /** How far the middle of the line is pulled from straight, in map units. */
+  bend?: { x: number; y: number };
 }
 
 /** A comment left on a node, usually by a collaborator. */

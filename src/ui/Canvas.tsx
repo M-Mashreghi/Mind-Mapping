@@ -10,7 +10,7 @@ function labelWidth(text: string, style?: ConnectorStyle): number {
   if (labelCtx) labelCtx.font = labelFont(style);
   return (labelCtx ? labelCtx.measureText(text).width : text.length * size * 0.54) + 14;
 }
-import { arrowOf, connectorStroke, labelFont, labelLook } from '../model/connector';
+import { arrowOf, bentPath, connectorStroke, labelFont, labelLook } from '../model/connector';
 import { ArrowMode, ConnectorStyle, Connection, LineStyle, MapNode, STICKY, CLAIM_SIZE, Theme, isConclusion, stanceOf } from '../model/types';
 import { LineAnchor, LineToolbar } from './LineToolbar';
 import { boxStyle, textStyle, themeVars } from '../theme';
@@ -75,6 +75,8 @@ interface PanState {
 export function Canvas({ editor, onContextMenu }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [lineAnchor,setLineAnchor] = useState<LineAnchor | null>(null);
+  /** A free line's middle being dragged to bend it. */
+  const [bendDrag, setBendDrag] = useState<{ id: string; pointerId: number; startX: number; startY: number; base: { x: number; y: number }; bend: { x: number; y: number } } | null>(null);
   const [wire,setWire]=useState<{source:string;x:number;y:number;target?:string}|null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -189,6 +191,14 @@ export function Canvas({ editor, onContextMenu }: Props) {
         y: bounds.height ? (e.clientY - bounds.top) / bounds.height : 0.5,
       });
     }
+    const bendAt = (e.target as Element).closest<SVGElement>('[data-bend]');
+    if (bendAt && !editor.readOnly) {
+      e.preventDefault();
+      const id = bendAt.dataset.bend!, base = doc.connections.get(id)?.bend ?? { x: 0, y: 0 };
+      setBendDrag({ id, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, base, bend: base });
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const handle=(e.target as Element).closest<HTMLElement>('[data-wire]');
     if(handle && !editor.readOnly && !editor.presentation){
       const p=local(e),source=handle.dataset.wire!;
@@ -277,6 +287,11 @@ export function Canvas({ editor, onContextMenu }: Props) {
       setMarquee(next);
       return;
     }
+    if (bendDrag && bendDrag.pointerId === e.pointerId) {
+      const z = view.zoom;
+      setBendDrag({ ...bendDrag, bend: { x: bendDrag.base.x + (e.clientX - bendDrag.startX) / z, y: bendDrag.base.y + (e.clientY - bendDrag.startY) / z } });
+      return;
+    }
     if(wire){
       const p=local(e),m=editor.screenToMap(p.x,p.y);
       const target=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
@@ -329,6 +344,11 @@ export function Canvas({ editor, onContextMenu }: Props) {
       cancelMarquee();
       return;
     }
+    if (bendDrag && bendDrag.pointerId === e.pointerId) {
+      setBendDrag(null);
+      doc.setConnectionBend(bendDrag.id, bendDrag.bend);
+      return;
+    }
     if(wire){
       const id=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
       if(!editor.readOnly && id && id!==wire.source)doc.addConnection(wire.source,id);
@@ -356,6 +376,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
 
   const onDoubleClick = (e: React.MouseEvent) => {
     if (editor.presentation) return;
+    const bendAt = (e.target as Element).closest<SVGElement>('[data-bend]');
+    if (bendAt) { if (!editor.readOnly) doc.setConnectionBend(bendAt.dataset.bend!, null); return; }
     // The canvas captures the pointer while a box is pressed, so the double-click can be
     // reported on the canvas itself: look up what is really under the pointer too.
     const p0 = local(e), m0 = editor.screenToMap(p0.x, p0.y);
@@ -557,6 +579,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
               oa={offsetFor(c.from)}
               ob={offsetFor(c.to)}
               selected={editor.selectedConnection === c.id}
+              canBend={!editor.readOnly && !editor.presentation}
+              bend={bendDrag?.id === c.id ? bendDrag.bend : undefined}
             />
           ))}
         </svg>
@@ -592,13 +616,13 @@ function exitPoint(b: Box, o: Off, tx: number, ty: number) {
   return { x: cx + dx * k, y: cy + dy * k };
 }
 
-function ConnectionPath({ conn, a, b, oa, ob, selected, annotation }: { annotation:boolean; conn: Connection; a?: Box; b?: Box; oa: Off; ob: Off; selected: boolean }) {
+function ConnectionPath({ conn, a, b, oa, ob, selected, annotation, bend, canBend }: { annotation:boolean; conn: Connection; a?: Box; b?: Box; oa: Off; ob: Off; selected: boolean; bend?: { x: number; y: number }; canBend?: boolean }) {
   if (!a || !b) return null;
   const ca = { x: a.x + oa.dx + a.w / 2, y: a.y + oa.dy + a.h / 2 };
   const cb = { x: b.x + ob.dx + b.w / 2, y: b.y + ob.dy + b.h / 2 };
   const p1 = exitPoint(a, oa, cb.x, cb.y);
   const p2 = exitPoint(b, ob, ca.x, ca.y);
-  const d = `M${p1.x} ${p1.y} L${p2.x} ${p2.y}`;
+  const { d, mid } = bentPath(p1, p2, bend ?? conn.bend);
   const arrow = arrowOf(conn.connector, annotation ? 'none' : 'end');
   const marker = conn.connector?.arrow || conn.connector?.width ? `url(#arrow-c-${conn.id})` : 'url(#arrow-link)';
   const look = labelLook(conn.connector);
@@ -608,7 +632,10 @@ function ConnectionPath({ conn, a, b, oa, ob, selected, annotation }: { annotati
       <path className="connection-hit" d={d} />
       <path className="connection-line" style={connectorStroke(conn.connector)} d={d} strokeDasharray={annotation ? "6 5" : undefined}
         markerEnd={arrow === 'end' || arrow === 'both' ? marker : undefined} markerStart={arrow === 'start' || arrow === 'both' ? marker : undefined} />
-      {conn.label && <text className="connection-label" x={(p1.x+p2.x)/2} y={(p1.y+p2.y)/2-5}
+      {selected && canBend && <circle className="bend-handle" data-bend={conn.id} cx={mid.x} cy={mid.y} r={7}>
+        <title>Drag to bend the line · double-click to straighten it</title>
+      </circle>}
+      {conn.label && <text className="connection-label" x={mid.x} y={mid.y-5}
         style={{fontFamily: look.fontFamily, fontSize: look.fontSize, fontWeight: look.fontWeight, fontStyle: look.fontStyle, fill: look.color}}
         textAnchor="middle" direction={/^[\s]*[\u0590-\u08ff]/.test(conn.label) ? 'rtl' : 'ltr'}>{conn.label}</text>}
     </g>

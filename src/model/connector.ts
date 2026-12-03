@@ -54,3 +54,15 @@ export const labelFont = (style?: ConnectorStyle) => {
   const t = labelLook(style);
   return `${t.fontStyle} ${t.fontWeight} ${t.fontSize}px ${t.fontFamily}`;
 };
+
+/**
+ * The path of a free connection from p1 to p2, bent so that its middle passes through
+ * the straight midpoint moved by `bend`. Also returns that middle point.
+ */
+export function bentPath(p1: { x: number; y: number }, p2: { x: number; y: number }, bend?: { x: number; y: number }): { d: string; mid: { x: number; y: number } } {
+  const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+  const bx = Number.isFinite(bend?.x) ? bend!.x : 0, by = Number.isFinite(bend?.y) ? bend!.y : 0;
+  if (!bx && !by) return { d: `M${p1.x} ${p1.y} L${p2.x} ${p2.y}`, mid: { x: mx, y: my } };
+  // A quadratic curve passes through the midpoint of its control polygon halfway along.
+  return { d: `M${p1.x} ${p1.y} Q${mx + 2 * bx} ${my + 2 * by} ${p2.x} ${p2.y}`, mid: { x: mx + bx, y: my + by } };
+}
