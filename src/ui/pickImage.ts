@@ -1,3 +1,5 @@
+import type { Editor } from '../editor';
+
 /** Longest side, in pixels, that an attached picture is stored at. Keeps maps small. */
 const MAX_PIXELS = 1000;
 /** Width a new picture is shown at in its box, in map units. */
@@ -62,4 +64,15 @@ export function pickImageFile(): Promise<File | null> {
     document.body.appendChild(input);
     input.click();
   });
+}
+
+/** Let the person pick a picture and attach it to a box. */
+export async function attachPicture(editor: Editor, id: string): Promise<void> {
+  const file = await pickImageFile();
+  if (!file) return;
+  try {
+    editor.setImage(id, await imageFromFile(file));
+  } catch (err) {
+    editor.flash(err instanceof Error ? err.message : 'Could not open that picture.', 'error');
+  }
 }

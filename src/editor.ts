@@ -1,5 +1,5 @@
 import { ClipNode, MapDoc, newMapFile } from './model/doc';
-import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode } from './model/types';
+import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode, STICKY } from './model/types';
 import { importMindMup } from './model/mindmup';
 import { selectedLayout } from './model/reasoning';
 import { buildSvg, readColors, svgToPng } from './export/svg';
@@ -1354,17 +1354,17 @@ export class Editor {
     this.afterInsert(id);
   }
 
-  /** A spot to the right of a box for a new note, stepping down past anything already there. */
+  /** A spot to the right of a box for a new note (x is the note's centre), stepping down past anything already there. */
   private freeSpotBeside(b: { x: number; y: number; w: number; h: number }): { x: number; y: number } {
-    const W = 180, H = 110, x = b.x + b.w + 90;
+    const W = STICKY.size, H = STICKY.size, left = b.x + b.w + 70;
     let y = b.y;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 20; i++) {
       const hit = [...this.layout.boxes.values()].find(o =>
-        o.x < x + W + 16 && o.x + o.w + 16 > x && o.y < y + H + 16 && o.y + o.h + 16 > y);
+        o.x < left + W + 16 && o.x + o.w + 16 > left && o.y < y + H + 16 && o.y + o.h + 16 > y);
       if (!hit) break;
       y = hit.y + hit.h + 24;
     }
-    return { x, y };
+    return { x: left + W / 2, y };
   }
 
   /** Alt+Click: connect the selected node to another node. */

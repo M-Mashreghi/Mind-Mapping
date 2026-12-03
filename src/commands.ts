@@ -1,3 +1,4 @@
+import { attachPicture } from './ui/pickImage';
 import { Editor } from './editor';
 import { Numbering, LineStyle, isClaim, isGroup, isTextNode } from './model/types';
 import { platform } from './platform/platform';
@@ -122,6 +123,9 @@ const list: Command[] = [
   { id: 'insert.parent', label: 'Parent claim', action: 'Add parent claim', shortcut: 'Shift+Enter', run: (ed) => ed.addParent(), enabled: primaryIsClaim },
   { id: 'insert.root', label: 'Root node', shortcut: 'Ctrl+D', run: (ed) => ed.addRoot() },
   { id: 'insert.sticky', label: 'Sticky note', shortcut: 'Alt+N', run: (ed) => ed.addSticky() },
+  { id: 'insert.stickyOn', label: 'Sticky note on this box', shortcut: 'Alt+N', run: (ed) => ed.addSticky(), enabled: primaryIsClaimOrGroup },
+  { id: 'insert.image', label: 'Attach picture…', run: (ed) => { if (ed.primary) void attachPicture(ed, ed.primary); }, enabled: primaryIsClaim },
+  { id: 'edit.removeImage', label: 'Remove picture', run: (ed) => { if (ed.primary) ed.setImage(ed.primary, null); }, enabled: (ed) => !!ed.doc.get(ed.primary)?.image },
   {
     id: 'insert.connection', label: 'Connection to another node', shortcut: 'Alt+Click', enabled: hasSelection,
     run: (ed) => ed.flash('Hold Alt and click the box to connect to.'),
@@ -267,6 +271,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
 /** The Actions menu of a box: adding first, then selecting, clipboard, style, structure. */
 export const nodeContextMenu: MenuItem[] = [
   'insert.reason', 'insert.objection', 'insert.child', 'insert.sibling', 'insert.parent', '-',
+  'insert.stickyOn', 'insert.image', 'edit.removeImage', '-',
   { label: 'Select…', items: ['edit.selectSubtree', 'edit.selectChildren', 'edit.selectSiblings', '-', 'edit.selectAll'] },
   { label: 'Fold / unfold', items: ['view.fold', 'view.foldLevel', 'view.unfoldLevel', '-', 'view.foldAll', 'view.unfoldAll'] }, '-',
   'edit.cut', 'edit.copy', 'edit.paste', '-',

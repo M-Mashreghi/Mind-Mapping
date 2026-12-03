@@ -1,4 +1,4 @@
-import { imageFromFile, pickImageFile } from './pickImage';
+import { attachPicture } from './pickImage';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
 import { FontSize, REACTIONS } from '../model/types';
@@ -44,16 +44,7 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
   const currentFont = style.font ?? defaultFont;
   const align = style.align ?? 'center';
 
-  const attachImage = async () => {
-    const id = node.id;
-    const file = await pickImageFile();
-    if (!file) return;
-    try {
-      editor.setImage(id, await imageFromFile(file));
-    } catch (err) {
-      editor.flash(err instanceof Error ? err.message : 'Could not open that picture.');
-    }
-  };
+  const attachImage = () => attachPicture(editor, node.id);
 
   const swatches = (key: 'fill' | 'border' | 'color', label: string) => (
     <div className="tb-swatch-group">
