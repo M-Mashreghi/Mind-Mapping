@@ -11,7 +11,7 @@ export function newId(): string {
 }
 
 const NODE_FIELDS: (keyof MapNode)[] = [
-  'id', 'kind', 'parent', 'order', 'text', 'implicit', 'collapsed', 'x', 'y', 'dx', 'dy', 'connector', 'style', 'note', 'link', 'w', 'h', 'stance', 'evidence', 'questions', 'review', 'sharedClaim', 'tray', 'passage', 'excerpt', 'challengesInference',
+  'id', 'kind', 'parent', 'order', 'text', 'implicit', 'collapsed', 'x', 'y', 'dx', 'dy', 'connector', 'style', 'note', 'link', 'w', 'h', 'stance', 'evidence', 'questions', 'review', 'sharedClaim', 'tray', 'passage', 'excerpt', 'challengesInference', 'image',
 ];
 
 /**
@@ -645,6 +645,7 @@ export class MapDoc {
       link: n.link,
       w: n.w,
       h: n.h,
+      image: n.image,
       stance: n.kind === 'claim' && top.includes(n.id) ? stanceOf(n,this.get(n.parent)) : n.stance,
       children: (byParent.get(n.id) ?? []).map(build),
     });
@@ -672,6 +673,7 @@ export class MapDoc {
         implicit: c.implicit || undefined, collapsed: c.collapsed || undefined,
         connector: c.connector, style: c.style, note: c.note, link: c.link, evidence:c.evidence, questions:c.questions, review:c.review, passage:c.passage, excerpt:c.excerpt,
         ...((c.kind === 'sticky' || c.kind === 'claim') && c.w ? { w: c.w, h: c.h } : {}),
+        ...(c.kind === 'claim' && c.image ? { image: c.image } : {}),
         ...(c.stance && (!parent || (isGroup(this.get(parent)) && this.get(parent)!.kind !== c.stance)) ? { stance: c.stance } : {}),
         ...extra,
       });
@@ -782,6 +784,7 @@ export interface ClipNode extends Pick<MapNode, 'connector'|'evidence'|'question
   link?: string;
   w?: number;
   h?: number;
+  image?: MapNode['image'];
   stance?: GroupKind;
   joint?: {id:string; kind:GroupKind; text:string};
   sourceId?: string;

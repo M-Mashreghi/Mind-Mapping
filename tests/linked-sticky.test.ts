@@ -36,3 +36,20 @@ describe('sticky notes on a box', () => {
     expect(doc.connections.get(id)?.bend).toBeUndefined();
   });
 });
+
+describe('pictures in boxes', () => {
+  it('makes room for a picture, keeps it through copy and paste, and removes it', () => {
+    const e = new Editor(approxMeasure), doc = e.doc;
+    const root = doc.addRoot('Claim', 0, 0);
+    const before = e.layout.boxes.get(root)!;
+    e.setImage(root, { src: 'data:image/png;base64,AA==', w: 200, h: 100 });
+    const after = e.layout.boxes.get(root)!;
+    expect(after.h).toBeGreaterThanOrEqual(before.h + 100);
+    expect(after.w).toBeGreaterThanOrEqual(216);
+    const [copy] = doc.paste(doc.copy([root]), null, 500, 0);
+    expect(doc.get(copy)?.image?.w).toBe(200);
+    e.setImage(root, null);
+    expect(doc.get(root)?.image).toBeUndefined();
+    expect(e.layout.boxes.get(root)!.h).toBe(before.h);
+  });
+});

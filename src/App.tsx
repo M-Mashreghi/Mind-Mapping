@@ -1,3 +1,4 @@
+import { imageFromFile } from './ui/pickImage';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Editor } from './editor';
 import { domMeasure } from './layout/measure';
@@ -167,6 +168,13 @@ export function App() {
     const paste = (e: ClipboardEvent) => {
       if (dialog || editor.presentation || editor.editing || isTextField(e.target) || editor.readOnly || !e.clipboardData) return;
       e.preventDefault();
+      // A picture pasted onto a selected box is attached to it.
+      const picture = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
+      const target = editor.primary;
+      if (picture && target && editor.doc.get(target)?.kind === 'claim') {
+        imageFromFile(picture).then((im) => editor.setImage(target, im), () => editor.flash('Could not open that picture.'));
+        return;
+      }
       editor.pasteText(e.clipboardData?.getData('text/plain') ?? null);
     };
     document.addEventListener('copy', copy);

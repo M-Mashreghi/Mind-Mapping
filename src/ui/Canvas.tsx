@@ -11,7 +11,7 @@ function labelWidth(text: string, style?: ConnectorStyle): number {
   return (labelCtx ? labelCtx.measureText(text).width : text.length * size * 0.54) + 14;
 }
 import { arrowOf, bentPath, connectorStroke, labelFont, labelLook } from '../model/connector';
-import { ArrowMode, ConnectorStyle, Connection, LineStyle, MapNode, STICKY, CLAIM_SIZE, Theme, isConclusion, stanceOf } from '../model/types';
+import { ArrowMode, ConnectorStyle, Connection, LineStyle, MapNode, STICKY, CLAIM_SIZE, Theme, imageSize, isConclusion, stanceOf } from '../model/types';
 import { LineAnchor, LineToolbar } from './LineToolbar';
 import { boxStyle, textStyle, themeVars } from '../theme';
 import { attach, dropLabel } from '../model/workspace';
@@ -799,6 +799,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
     editing ? 'editing' : '',
     match ? `find-${match}` : '',
     offset.dx || offset.dy ? 'moving' : '',
+    node.image && node.kind === 'claim' ? 'has-image' : '',
   ].filter(Boolean).join(' ');
   const { maxWidth: _max, ...text } = textStyle(node, theme);
   const placeholder = node.kind === 'sticky' ? 'Note' : 'Type a claim';
@@ -849,6 +850,10 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       role="treeitem"
       aria-selected={selected}
     >
+      {(() => {
+        const pic = imageSize(node, resize?.w ?? box.w);
+        return pic ? <img className="node-image" src={node.image!.src} alt="" draggable={false} style={{ width: pic.w, height: pic.h }} /> : null;
+      })()}
       {editing ? (
         <NodeEditor editor={editor} text={node.text} initial={editing.initial} style={text} />
       ) : (

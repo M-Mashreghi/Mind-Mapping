@@ -1,7 +1,7 @@
 import { arrowOf, bentPath, connectorStroke, labelFont, labelLook } from '../model/connector';
 import type { ConnectorStyle } from '../model/types';
 import { LayoutResult, placeLineLabels } from '../layout/layout';
-import { Connection, MapNode, Theme, isConclusion, stanceOf } from '../model/types';
+import { Connection, IMAGE_PAD, MapNode, Theme, imageSize, isConclusion, stanceOf } from '../model/types';
 import { boxStyle, textStyle } from '../theme';
 
 import interRegular from '@fontsource/inter/files/inter-latin-400-normal.woff2?url';
@@ -326,7 +326,10 @@ export async function buildSvg(input: SvgInput): Promise<{ svg: string; width: n
     const font = `${ts.fontStyle === 'italic' ? 'italic ' : ''}${ts.fontWeight} ${px}px ${family}`;
     const text = n.text || (sticky ? 'Note' : '');
     const lines = text ? wrap(text, font, box.w - 2 * padX - 4) : [];
-    const y0 = box.y + (box.h - lines.length * lh) / 2 + lh * 0.72;
+    const pic = imageSize(n, box.w);
+    if (pic) parts.push(`<image href="${esc(n.image!.src)}" x="${box.x + (box.w - pic.w) / 2}" y="${box.y + IMAGE_PAD}" width="${pic.w}" height="${pic.h}" preserveAspectRatio="xMidYMid meet"/>`);
+    const top = pic ? pic.h + IMAGE_PAD : 0;
+    const y0 = box.y + top + (box.h - top - lines.length * lh) / 2 + lh * 0.72;
     const align = (ts.textAlign as string) || 'center';
     lines.forEach((line, i) => {
       const rtl = n.style?.direction ? n.style.direction==='rtl' : isRtl(line);

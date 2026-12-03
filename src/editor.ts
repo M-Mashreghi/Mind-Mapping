@@ -1320,6 +1320,18 @@ export class Editor {
     this.doc.setLink(id, clean);
   }
 
+  /** Attach a picture to a box (shown above its text), or remove it with null. */
+  setImage(id: string, image: { src: string; w: number; h: number } | null): void {
+    if (this.readOnly) return this.flashReadOnly();
+    const n = this.doc.get(id);
+    if (!n || n.kind !== 'claim') return;
+    this.commitEditing();
+    this.doc.update(id, { image: image ?? undefined });
+    this.doc.undo.stopCapturing();
+    this.layoutVersion = -1;
+    this.emit();
+  }
+
   /**
    * Add a sticky note. With a box selected (and no spot given) the note goes beside that
    * box, clear of other boxes, and is tied to it by a dashed line, so it reads as a note

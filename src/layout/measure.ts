@@ -1,4 +1,4 @@
-import { MapNode, Theme, claimH, claimW, stickyH, stickyW } from '../model/types';
+import { IMAGE_PAD, MapNode, Theme, claimH, claimW, imageSize, stickyH, stickyW } from '../model/types';
 import { textStyle } from '../theme';
 import { Size } from './layout';
 
@@ -15,6 +15,10 @@ let probe: HTMLDivElement | null = null;
  * text styles as the real node, so wrapping (including right-to-left text) matches.
  */
 export function domMeasure(node: MapNode, theme: Theme): Size {
+  return withImage(node, measureText(node, theme));
+}
+
+function measureText(node: MapNode, theme: Theme): Size {
   const text = node.text || (node.kind === 'sticky' ? 'Note' : 'Type a claim');
   const st = textStyle(node, theme);
   const sticky = node.kind === 'sticky';
@@ -57,6 +61,10 @@ export function domMeasure(node: MapNode, theme: Theme): Size {
 
 /** Rough measure for tests and non-DOM environments. */
 export function approxMeasure(node: MapNode): Size {
+  return withImage(node, approxText(node));
+}
+
+function approxText(node: MapNode): Size {
   if (node.kind === 'sticky') return { w: stickyW(node), h: stickyH(node) };
   const chars = Math.max(10, (node.text || 'Type a claim').length);
   const perLine = 28;
@@ -67,4 +75,12 @@ export function approxMeasure(node: MapNode): Size {
   }
   const lines = Math.ceil(chars / perLine);
   return { w: Math.min(240, Math.max(CLAIM.minWidth, Math.min(chars, perLine) * 8 + 24)), h: Math.max(CLAIM.minHeight, lines * 20 + 20) };
+}
+
+/** A box with a picture is at least as wide as the picture and taller by its height. */
+function withImage(node: MapNode, size: Size): Size {
+  if (!imageSize(node)) return size;
+  const w = claimW(node) ?? Math.max(size.w, imageSize(node)!.w + 2 * IMAGE_PAD);
+  const im = imageSize(node, w)!;
+  return { w, h: size.h + im.h + IMAGE_PAD };
 }

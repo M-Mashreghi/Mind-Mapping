@@ -3145,3 +3145,18 @@ img.emoji {
 }
 .bend-handle:hover { fill: var(--brand-soft); }
 @media (pointer: coarse) { .bend-handle { r: 11; } }
+
+/* A picture attached to a box sits above its text. */
+.claim.has-image {
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.node-image {
+  display: block;
+  flex: none;
+  margin-top: 8px;
+  border-radius: 4px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}

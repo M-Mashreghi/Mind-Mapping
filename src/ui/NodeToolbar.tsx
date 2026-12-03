@@ -1,3 +1,4 @@
+import { imageFromFile, pickImageFile } from './pickImage';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
 import { FontSize, REACTIONS } from '../model/types';
@@ -5,7 +6,7 @@ import { FONTS, FONT_SIZES, PALETTE, fontCss } from '../theme';
 import { useDismiss } from './Menu';
 import { Emoji } from './Emoji';
 
-type Pop = 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
+type Pop = 'image' | 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
 
 /**
  * Floating toolbar above the selected box or sticky note. Each group of related settings
@@ -42,6 +43,17 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
   const defaultFont = sticky ? 'hand' : editor.doc.theme.font;
   const currentFont = style.font ?? defaultFont;
   const align = style.align ?? 'center';
+
+  const attachImage = async () => {
+    const id = node.id;
+    const file = await pickImageFile();
+    if (!file) return;
+    try {
+      editor.setImage(id, await imageFromFile(file));
+    } catch (err) {
+      editor.flash(err instanceof Error ? err.message : 'Could not open that picture.');
+    }
+  };
 
   const swatches = (key: 'fill' | 'border' | 'color', label: string) => (
     <div className="tb-swatch-group">
@@ -185,6 +197,18 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
           <span className="tb-sep" />
         </>
       )}
+      {inline || sticky ? null : (
+        <div className="tb-item">
+          <button className={node.image ? 'on' : ''} title={node.image ? 'Picture' : 'Attach a picture to this box'} aria-label="Picture" aria-expanded={pop === 'image'}
+            onClick={() => node.image ? toggle('image') : attachImage()}><ImageIcon /></button>
+          {pop === 'image' ? (
+            <div className="popover tb-list" role="menu" aria-label="Picture">
+              <button role="menuitem" onClick={() => { close(); attachImage(); }}>Replace picture…</button>
+              <button role="menuitem" onClick={() => { close(); editor.setImage(node.id, null); }}>Remove picture</button>
+            </div>
+          ) : null}
+        </div>
+      )}
       {inline || sticky ? null : <button title="Add a sticky note on this box (Alt+N)" aria-label="Add sticky note" onClick={() => { close(); editor.addSticky(); }}><StickyIcon /></button>}
       {inline ? null : <button className={editor.connecting ? 'on' : ''} title="Draw an arrow to another box (or Alt+Click it)" aria-label="Connect to another box" onClick={() => editor.startConnecting()}><ConnectIcon /></button>}
       {inline ? null : <span className="tb-sep" />}
@@ -227,6 +251,10 @@ function LinkIcon() {
 
 function NoteIcon() {
   return <svg {...svg}><path d="M4 3h10v8l-4 4H4z" /><path d="M10 15v-4h4" /><path d="M6.5 6.5h5M6.5 9h3" /></svg>;
+}
+
+function ImageIcon() {
+  return <svg {...svg}><rect x="2.5" y="3.5" width="13" height="11" rx="1.5" /><circle cx="6.5" cy="7.5" r="1.3" /><path d="M3 13l4-4 3 3 2-2 3.5 3.5" /></svg>;
 }
 
 function StickyIcon() {

@@ -56,6 +56,8 @@ export interface MapNode {
    */
   w?: number;
   h?: number;
+  /** Claim only: a picture shown above the text (a data URL, with its display size). */
+  image?: NodeImage;
   /** Manual nudge applied to this node and everything below it. */
   dx?: number;
   dy?: number;
@@ -203,6 +205,24 @@ export const claimW = (n: MapNode): number | undefined =>
   n.kind === 'claim' && n.w ? Math.min(CLAIM_SIZE.maxW, Math.max(CLAIM_SIZE.minW, Math.round(n.w))) : undefined;
 export const claimH = (n: MapNode): number =>
   n.kind === 'claim' && n.h ? Math.min(CLAIM_SIZE.maxH, Math.max(CLAIM_SIZE.minH, Math.round(n.h))) : 0;
+
+export interface NodeImage {
+  src: string;
+  /** Natural display size in map units; the picture shrinks to fit a narrower box. */
+  w: number;
+  h: number;
+}
+
+/** Space between a box's edge and its picture, and between the picture and the text. */
+export const IMAGE_PAD = 8;
+
+/** The size a box's picture is drawn at, given the box width (if known). */
+export function imageSize(n: MapNode, boxW?: number): { w: number; h: number } | null {
+  const im = n.kind === 'claim' ? n.image : undefined;
+  if (!im || !(im.w > 0) || !(im.h > 0)) return null;
+  const w = Math.max(24, Math.min(im.w, boxW ? boxW - 2 * IMAGE_PAD : im.w));
+  return { w: Math.round(w), h: Math.round((im.h * w) / im.w) };
+}
 
 /** Claims and sticky notes: nodes that carry text in a box. */
 export const isTextNode = (n: MapNode | undefined): boolean => !!n && (n.kind === 'claim' || n.kind === 'sticky');
