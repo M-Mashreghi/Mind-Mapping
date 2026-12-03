@@ -268,10 +268,18 @@ function FirewallNote() {
   if (status === 'done') return <p className="share-firewall ok" role="status">Argument Mapper is allowed through Windows Firewall on every network.</p>;
   return (
     <div className="share-firewall" role="note">
-      <p>
-        Windows Firewall can stop other computers from reaching Argument Mapper, especially on a Wi-Fi network marked as public.
-        Allow it on every network so others can find you and join. Windows will ask for permission.
-      </p>
+      {status === 'blocked' ? (
+        <p>
+          Windows Firewall is set to <b>block all incoming connections</b> on this network, so phones and other computers
+          can see your map but can't join it. Allow incoming connections on this network (Windows will ask for permission),
+          or turn off “Block all incoming connections” in Windows Security → Firewall &amp; network protection.
+        </p>
+      ) : (
+        <p>
+          Windows Firewall can stop other computers from reaching Argument Mapper, especially on a Wi-Fi network marked as public.
+          Allow it on every network so others can find you and join. Windows will ask for permission.
+        </p>
+      )}
       {status === 'failed' ? <p className="share-error">Windows did not allow it. Press Allow again and choose Yes when Windows asks.</p> : null}
       <button
         disabled={status === 'working'}
@@ -280,7 +288,7 @@ function FirewallNote() {
           void fw.allow().then((ok) => setStatus(ok ? 'done' : 'failed')).catch(() => setStatus('failed'));
         }}
       >
-        {status === 'working' ? 'Waiting for Windows…' : 'Allow through firewall'}
+        {status === 'working' ? 'Waiting for Windows…' : status === 'blocked' ? 'Allow incoming connections' : 'Allow through firewall'}
       </button>
     </div>
   );
