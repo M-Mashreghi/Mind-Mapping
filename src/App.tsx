@@ -15,6 +15,7 @@ import { FindBar } from './ui/FindBar';
 import { CommandPalette } from './ui/CommandPalette';
 import { Minimap } from './ui/Minimap';
 import { Welcome, shouldWelcome } from './ui/Welcome';
+import { TagFilterBar } from './ui/Tags';
 import { ThemePanel } from './ui/ThemePanel';
 import { ShareDialog, RequestRow } from './ui/ShareDialog';
 import { DriveDialog } from './ui/DriveDialog';
@@ -291,6 +292,7 @@ export function App() {
         </div>}
         {mobile ? null : <NodeToolbar editor={editor} onMore={(x, y) => setMenu({ kind: 'node', x, y })} />}
         {editor.find ? <FindBar editor={editor} /> : null}
+        <TagFilterBar editor={editor} />
 
         {mobile ? null : <Dock editor={editor} />}
         {mobile || !editor.showMinimap ? null : <Minimap editor={editor} />}

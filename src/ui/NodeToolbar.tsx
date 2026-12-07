@@ -5,8 +5,9 @@ import { FontSize, REACTIONS } from '../model/types';
 import { FONTS, FONT_SIZES, PALETTE, fontCss } from '../theme';
 import { useDismiss } from './Menu';
 import { Emoji } from './Emoji';
+import { TagPicker } from './Tags';
 
-type Pop = 'image' | 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
+type Pop = 'tags' | 'image' | 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
 
 /**
  * Floating toolbar above the selected box or sticky note. Each group of related settings
@@ -174,6 +175,10 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
         <>
           <button className={node.link ? 'on' : ''} title="Link (Ctrl+Shift+K)" aria-label="Link" onClick={() => editor.editLink()}><LinkIcon /></button>
           <button className={node.note ? 'on' : ''} title="Notes (N)" aria-label="Notes" onClick={() => editor.toggleNotes(true)}><NoteIcon /></button>
+          <div className="tb-item">
+            <button className={`tb-tag${node.tags?.length ? ' on' : ''}`} title="Tags" aria-label="Tags" aria-expanded={pop === 'tags'} onClick={() => toggle('tags')}>#</button>
+            {pop === 'tags' ? <TagPicker editor={editor} onDone={close} /> : null}
+          </div>
           <div className="tb-item">
             <button title="React" aria-label="React" aria-expanded={pop === 'react'} onClick={() => toggle('react')}><Emoji e="😊" size={16} /></button>
             {pop === 'react' ? (

@@ -340,7 +340,7 @@ function webPlatform(): Platform {
     openExternal: (url) => window.open(url, '_blank', 'noopener'),
     exportFile: async (name, data, filter) => {
       const ext = filter.extensions[0];
-      const type = ext === 'png' ? 'image/png' : ext === 'svg' ? 'image/svg+xml' : 'text/plain';
+      const type = ext === 'png' ? 'image/png' : ext === 'svg' ? 'image/svg+xml' : ext === 'html' ? 'text/html' : 'text/plain';
       return download(data, name, type);
     },
     exportPdf: async (svg, _w, _h, name) => {

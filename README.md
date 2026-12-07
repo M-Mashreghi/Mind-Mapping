@@ -110,8 +110,11 @@ PDF export are desktop-only for now.
 - Presentation mode: full screen, one claim at a time in speaking order, with claims still to come shown faint (F5 or the Present button)
 - Numbering labels (by level, hierarchical, sequential)
 - Notes on any box, a notes panel with search, sticky notes, dashed connections between any two boxes (Alt+Click)
-- Find (Ctrl+F) across box text and notes
-- Export to PNG, SVG, PDF, Markdown or plain-text outline, and notes; import MindMup `.mup` files
+- Find (Ctrl+F) and replace (Ctrl+H) across box text, notes and tags; Ctrl+K finds any command or box
+- **Tags** on boxes (the **#** button), shown as chips; click a chip or **# Filter by tag** to dim everything else
+- Map overview in the corner (M) and alignment guides while dragging (hold Alt to place freely)
+- Export to PNG, SVG, PDF, a **web page anyone can open** (pan, zoom and an outline with notes), Markdown or plain-text outline, and notes
+- Import MindMup `.mup` files and outlines or mind maps from **indented text, Markdown, OPML, XMind and FreeMind**: each line or topic supports the one above it, and "Objection:" or "But:" in front makes it an objection. Pasting indented text adds it as a branch
 - Version history kept inside the map file, with one-click restore
 - **Work together on your local network**: one person shares the map from the desktop app,
   others join from the app or from any browser; live edits, cursors and selections,

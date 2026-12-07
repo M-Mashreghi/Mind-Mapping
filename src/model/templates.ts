@@ -39,12 +39,24 @@ function fill(doc: MapDoc, id: string, spec: ClaimSpec): void {
   }
 }
 
+function leaves(spec: ClaimSpec): number {
+  const kids = [...(spec.reasons ?? []), ...(spec.objections ?? [])].flatMap((k) => (Array.isArray(k) ? k : [k])).map(asSpec);
+  return kids.length ? kids.reduce((sum, k) => sum + leaves(k), 0) : 1;
+}
+
 /** Build a map file from a short description. */
 export function buildMap(spec: MapSpec): MapFile {
   const doc = new MapDoc();
   doc.transact(() => {
     doc.title = spec.title;
-    spec.roots.forEach((root, i) => fill(doc, doc.addRoot(root.text, i * 700, 0), root));
+    // Side by side, each as wide as its widest row of premises.
+    let x = 0;
+    spec.roots.forEach((root, i) => {
+      const w = Math.max(1, leaves(root)) * 230;
+      if (i) x += w / 2;
+      fill(doc, doc.addRoot(root.text, x, 0), root);
+      x += w / 2 + 120;
+    });
     for (const s of spec.stickies ?? []) doc.addSticky(s.text, s.x, s.y);
   });
   return doc.toFile();

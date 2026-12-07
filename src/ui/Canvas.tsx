@@ -18,6 +18,7 @@ import { boxStyle, textStyle, themeVars } from '../theme';
 import { attach, dropLabel } from '../model/workspace';
 import { NodeEditor } from './NodeEditor';
 import { Emoji } from './Emoji';
+import { TagChips } from './Tags';
 
 
 interface Props {
@@ -772,7 +773,7 @@ function GroupView({ editor, box, node, offset, selected, dropTarget }: { editor
   return (
     <div
       data-node-id={box.id}
-      className={`group group-${box.kind}${node.connector ? ' custom-bracket' : ''}${selected ? ' selected' : ''}${dropTarget ? ' drop-target' : ''}${offset.dx || offset.dy ? ' moving' : ''}`}
+      className={`group group-${box.kind}${node.connector ? ' custom-bracket' : ''}${selected ? ' selected' : ''}${dropTarget ? ' drop-target' : ''}${offset.dx || offset.dy ? ' moving' : ''}${editor.filteredOut(node.id) ? ' filtered-out' : ''}`}
       style={{
         left: box.x + offset.dx, top: box.y + offset.dy, width: box.w, height: box.h,
         ...(st.fill ? { background: st.fill } : {}), ...(st.border ? { borderColor: st.border } : {}),
@@ -820,6 +821,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
     match ? `find-${match}` : '',
     offset.dx || offset.dy ? 'moving' : '',
     node.image && node.kind === 'claim' ? 'has-image' : '',
+    editor.filteredOut(node.id) ? 'filtered-out' : '',
   ].filter(Boolean).join(' ');
   const { maxWidth: _max, ...text } = textStyle(node, theme);
   const placeholder = node.kind === 'sticky' ? 'Note' : 'Type a claim';
@@ -886,6 +888,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       {node.kind === 'claim' && (node.parent || node.stance) && <StanceSwitch editor={editor} node={node} />}
       {offStance ? <span className={`stance-bar stance-${groupKind}`} aria-hidden="true" /> : null}
       {label ? <span className="node-label">{label}</span> : null}
+      {node.tags?.length && !editing ? <TagChips editor={editor} tags={node.tags} /> : null}
       {node.kind==='sticky'&&!editor.readOnly&&!editor.presentation&&!editing&&<span className="wire-handle" data-wire={node.id} title="Drag to connect this note to a box">↗</span>}
       {canResize ? (
         <span className={claim ? 'sticky-resize box-resize' : 'sticky-resize'} title="Drag to resize" aria-label={claim ? 'Resize box' : 'Resize note'} onPointerDown={startResize} onDoubleClick={claim ? (e) => { e.stopPropagation(); editor.resizeClaim(node.id, null); } : undefined} />

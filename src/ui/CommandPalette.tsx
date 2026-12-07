@@ -73,7 +73,10 @@ export function CommandPalette({ editor, onClose }: { editor: Editor; onClose: (
         key: `box:${n.id}`, label: n.text.split('\n')[0].slice(0, 80), path: n.kind === 'sticky' ? 'Go to note' : 'Go to box',
         enabled: true, run: () => { editor.select([n.id]); editor.scrollIntoView(n.id); },
       }));
-    return [...cmdEntries.slice(0, 40), ...boxes];
+    const tags: Entry[] = editor.doc.allTags()
+      .filter((t) => matchScore(`tag ${t}`, query) >= 50 || matchScore(t, query) >= 60)
+      .map((t) => ({ key: `tag:${t}`, label: `Show only “${t}”`, path: 'Filter by tag', enabled: true, run: () => editor.setTagFilter(t) }));
+    return [...cmdEntries.slice(0, 40), ...tags, ...boxes];
   }, [query, editor, paths]);
 
   useEffect(() => setActive(0), [query]);

@@ -1,4 +1,6 @@
 import { MapSpec, buildMap } from './model/templates';
+import { toHtmlPage } from './export/html';
+import { importOutlineFile, looksIndented, outlineToClip, parseIndented } from './model/importers';
 import { ClipNode, MapDoc, newMapFile } from './model/doc';
 import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode, STICKY } from './model/types';
 import { importMindMup } from './model/mindmup';
@@ -31,7 +33,7 @@ export function parseAddress(input: string): { httpBase: string; wsBase: string;
 }
 import { parseMapFile, serialize, FILE_EXTENSION } from './model/file';
 import { layoutMap, LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
-import { platform } from './platform/platform';
+import { isAppleMobile, platform } from './platform/platform';
 
 export interface View {
   zoom: number;
@@ -87,6 +89,8 @@ export class Editor {
   selectedConnection: string | null = null;
   notesOpen = false;
   find: { query: string; matches: string[]; index: number } | null = null;
+  /** Only boxes with this tag are shown at full strength. */
+  tagFilter: string | null = null;
   appearance: 'system' | 'light' | 'dark' = 'system';
   file: FileState = { name: 'Untitled argument.amap', dirty: false };
   message: { text: string; kind: 'info' | 'error' } | null = null;
@@ -916,6 +920,8 @@ export class Editor {
       } catch {
         clip = null;
       }
+    } else if (text && looksIndented(text)) {
+      clip = outlineToClip(parseIndented(text).items);
     } else if (text && text.trim()) {
       clip = text
         .split(/\r?\n/)
@@ -1417,6 +1423,42 @@ export class Editor {
     this.selectConnection(id);
   }
 
+  // ------------------------------------------------------------------- tags
+
+  setTagFilter(tag: string | null): void {
+    this.tagFilter = tag && this.tagFilter?.toLocaleLowerCase() !== tag.toLocaleLowerCase() ? tag : null;
+    this.emit();
+  }
+
+  /** Whether a box is dimmed by the tag filter. */
+  filteredOut(id: string): boolean {
+    if (!this.tagFilter) return false;
+    const want = this.tagFilter.toLocaleLowerCase();
+    const has = (nid: string) => !!this.doc.get(nid)?.tags?.some((t) => t.toLocaleLowerCase() === want);
+    const n = this.doc.get(id);
+    if (!n) return false;
+    if (n.kind === 'reason' || n.kind === 'objection') return !has(id) && !this.doc.children(id).some((c) => has(c.id));
+    return !has(id);
+  }
+
+  /** Add the tag to every selected box, or take it off if they all have it. */
+  toggleTag(tag: string): void {
+    if (this.readOnly) return this.flashReadOnly();
+    tag = tag.trim().replace(/^#/, '');
+    if (!tag) return;
+    const ids = this.selection.filter((id) => isTextNode(this.doc.get(id)));
+    if (!ids.length) return;
+    const key = tag.toLocaleLowerCase();
+    const hasIt = (id: string) => !!this.doc.get(id)?.tags?.some((t) => t.toLocaleLowerCase() === key);
+    const remove = ids.every(hasIt);
+    this.doc.transact(() => {
+      for (const id of ids) {
+        const cur = this.doc.get(id)?.tags ?? [];
+        this.doc.setTags(id, remove ? cur.filter((t) => t.toLocaleLowerCase() !== key) : [...cur, tag]);
+      }
+    });
+  }
+
   // ------------------------------------------------------------------- find
 
   openFind(): void {
@@ -1434,7 +1476,7 @@ export class Editor {
     const q = query.trim().toLocaleLowerCase();
     const matches = q
       ? this.doc.all()
-          .filter((n) => isTextNode(n) && `${n.text}\n${n.note ?? ''}`.toLocaleLowerCase().includes(q))
+          .filter((n) => isTextNode(n) && `${n.text}\n${n.note ?? ''}\n${(n.tags ?? []).join('\n')}`.toLocaleLowerCase().includes(q))
           .sort((a, b) => {
             const ba = this.layout.boxes.get(a.id), bb = this.layout.boxes.get(b.id);
             return (ba?.y ?? 0) - (bb?.y ?? 0) || (ba?.x ?? 0) - (bb?.x ?? 0);
@@ -1514,6 +1556,28 @@ export class Editor {
     this.flash(`Restored the version from ${new Date(snap.savedAt).toLocaleString()}. Undo to go back.`);
   }
 
+  /** Import an outline or another app's mind map: text, Markdown, OPML, FreeMind or XMind. */
+  async importOutline(): Promise<void> {
+    if (!(await this.confirmDiscard())) return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (!isAppleMobile()) input.accept = '.txt,.md,.markdown,.opml,.mm,.xmind,text/plain,text/markdown';
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      try {
+        const spec = importOutlineFile(f.name, new Uint8Array(await f.arrayBuffer()));
+        const file = buildMap(spec);
+        this.clearDraft();
+        this.loadFile(file, { name: `${file.title}.amap`, dirty: true });
+        this.flash(`Imported ${f.name}.`);
+      } catch (e) {
+        this.flash((e as Error).message, 'error');
+      }
+    };
+    input.click();
+  }
+
   async importMindMupFile(): Promise<void> {
     if (!(await this.confirmDiscard())) return;
     const input = document.createElement('input');
@@ -1575,7 +1639,7 @@ export class Editor {
     });
   }
 
-  async exportAs(kind: 'png' | 'svg' | 'pdf' | 'md' | 'txt'): Promise<void> {
+  async exportAs(kind: 'png' | 'svg' | 'pdf' | 'md' | 'txt' | 'html'): Promise<void> {
     this.commitEditing();
     try {
       let saved: { name: string } | null = null;
@@ -1590,6 +1654,9 @@ export class Editor {
       } else if (kind === 'pdf') {
         const { svg, width, height } = await this.svg(true);
         saved = await platform.exportPdf(svg, width, height, `${base}.pdf`);
+      } else if (kind === 'html') {
+        const { svg } = await this.svg(true);
+        saved = await platform.exportFile(`${base}.html`, toHtmlPage(this.doc.title, svg, this.doc.all()), { name: 'Web page', extensions: ['html'] });
       } else if (kind === 'md') {
         saved = await platform.exportFile(`${base}.md`, toMarkdown(this.doc.title, this.doc.all()), { name: 'Markdown', extensions: ['md'] });
       } else {
