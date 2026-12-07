@@ -1,5 +1,7 @@
 import { MapSpec, buildMap } from './model/templates';
 import { toHtmlPage } from './export/html';
+import { arrangeMap } from './layout/directions';
+import { Strength, computeStrengths } from './model/strength';
 import { importOutlineFile, looksIndented, outlineToClip, parseIndented } from './model/importers';
 import { ClipNode, MapDoc, newMapFile } from './model/doc';
 import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode, STICKY } from './model/types';
@@ -32,7 +34,7 @@ export function parseAddress(input: string): { httpBase: string; wsBase: string;
   return { httpBase, wsBase, code };
 }
 import { parseMapFile, serialize, FILE_EXTENSION } from './model/file';
-import { layoutMap, LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
+import { LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
 import { isAppleMobile, platform } from './platform/platform';
 
 export interface View {
@@ -220,10 +222,30 @@ export class Editor {
       // co-premises, bracket and line make room as it grows.
       const p = this.resizePreview;
       const nodes = p ? this.doc.all().map((n) => (n.id === p.id ? { ...n, w: p.w, h: p.h } : n)) : this.doc.all();
-      this.layoutCache = layoutMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()));
+      this.layoutCache = arrangeMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()), theme.direction);
       this.layoutVersion = this.version;
     }
     return this.layoutCache;
+  }
+
+  private strengthCache: { version: number; values: Map<string, Strength> } | null = null;
+
+  /** Each claim's strength from the ratings, when the map has ratings and they are shown. */
+  get strengths(): Map<string, Strength> {
+    if (!this.doc.theme.showStrength) return new Map();
+    if (!this.strengthCache || this.strengthCache.version !== this.version) {
+      this.strengthCache = { version: this.version, values: computeStrengths(this.doc.all()) };
+    }
+    return this.strengthCache.values;
+  }
+
+  /** Rate the selected boxes from 1 (weak) to 5 (strong), or clear the rating. */
+  rate(value: number | null): void {
+    if (this.readOnly) return this.flashReadOnly();
+    const ids = this.selection.filter((id) => this.doc.get(id)?.kind === 'claim');
+    if (!ids.length) return;
+    this.doc.setStrength(ids, value);
+    if (value && !this.doc.theme.showStrength) this.setTheme({ showStrength: true });
   }
 
   /** Number labels for claims, per the theme's numbering mode. */
@@ -1605,7 +1627,7 @@ export class Editor {
     const ids=new Set(this.doc.subtreeIds(id).filter(k=>k!==id));
     const nodes=this.doc.all().map(n=>ids.has(n.id)?{...n,dx:undefined,dy:undefined}:n);
     const t=this.doc.theme;
-    const plan=layoutMap(nodes,n=>this.measure(n,t),t.density,t.lineLabels||nodes.some(n=>(n.kind==='reason'||n.kind==='objection')&&!!n.text.trim()));
+    const plan=arrangeMap(nodes,n=>this.measure(n,t),t.density,t.lineLabels||nodes.some(n=>(n.kind==='reason'||n.kind==='objection')&&!!n.text.trim()),t.direction);
     return [...plan.boxes.values()].filter(b=>ids.has(b.id)).filter(b=>{const old=this.layout.boxes.get(b.id);return old&&(b.x!==old.x||b.y!==old.y);});
   }
 

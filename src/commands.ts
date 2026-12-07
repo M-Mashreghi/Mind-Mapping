@@ -38,6 +38,7 @@ const selectionHasChildren = (ed: Editor) =>
 const list: Command[] = [
   // File
   { id: 'file.new', label: 'New argument map', shortcut: 'Ctrl+N', run: (ed) => void ed.newMap() },
+  { id: 'file.template', label: 'New from template…', run: () => window.dispatchEvent(new CustomEvent('argmap:templates')) },
   { id: 'file.open', label: 'Open…', shortcut: 'Ctrl+O', run: (ed) => void ed.open() },
   { id: 'file.save', label: 'Save', shortcut: 'Ctrl+S', run: (ed) => void ed.save() },
   { id: 'file.saveAs', label: 'Save as…', shortcut: 'Ctrl+Shift+S', run: (ed) => void ed.save(true) },
@@ -181,12 +182,25 @@ const list: Command[] = [
     run: (ed) => ed.setTheme({ lineStyle: style }),
     checked: (ed) => ed.doc.theme.lineStyle === style,
   })),
+  ...(['down', 'right', 'both'] as const).map((d): Command => ({
+    id: `view.direction.${d}`,
+    label: { down: 'Top down', right: 'Left to right', both: 'Both sides (mind map)' }[d],
+    action: { down: 'Layout: top down', right: 'Layout: left to right', both: 'Layout: both sides (mind map)' }[d],
+    run: (ed) => ed.setTheme({ direction: d }),
+    checked: (ed) => ed.doc.theme.direction === d,
+  })),
   ...(['system', 'light', 'dark'] as const).map((a): Command => ({
     id: `view.appearance.${a}`,
     label: { system: 'Match system', light: 'Light', dark: 'Dark' }[a],
     run: (ed) => ed.setAppearance(a),
     checked: (ed) => ed.appearance === a,
   })),
+  ...[1, 2, 3, 4, 5].map((r): Command => ({
+    id: `edit.rate.${r}`, label: `Rate ${r} of 5 (${['weak', 'doubtful', 'unsure', 'likely', 'strong'][r - 1]})`, shortcut: `Alt+${r}`,
+    run: (ed) => ed.rate(r), enabled: primaryIsClaim, checked: (ed) => ed.doc.get(ed.primary)?.strength === r,
+  })),
+  { id: 'edit.rate.clear', label: 'Clear rating', run: (ed) => ed.rate(null), enabled: (ed) => !!ed.doc.get(ed.primary)?.strength },
+  { id: 'view.strength', label: 'Show argument strength', run: (ed) => ed.setTheme({ showStrength: !ed.doc.theme.showStrength }), checked: (ed) => ed.doc.theme.showStrength },
   { id: 'view.notes', label: 'Notes panel', shortcut: 'Shift+N', run: (ed) => ed.toggleNotes(), checked: (ed) => ed.notesOpen },
   { id: 'view.theme', label: 'Customize layout & style…', run: () => window.dispatchEvent(new CustomEvent('argmap:theme')) },
   { id: 'view.resetStyling', label: 'Reset all styling', run: (ed) => ed.resetAllStyling() },
@@ -220,7 +234,7 @@ list.push(
 );
 
 /** Commands a view-only guest may still use: they don't change the shared map. */
-const READ_ONLY_SAFE = /^(file\.(new|sample|open|saveAs|export\w*|share|drive)|edit\.(copy|select\w*|clearSelection|find|note)|tool\.|view\.(?!fold|unfold|resetStyling|theme|labels|lines|comfortable)|help\.)/;
+const READ_ONLY_SAFE = /^(file\.(new|template|sample|open|saveAs|export\w*|share|drive)|edit\.(copy|select\w*|clearSelection|find|note)|tool\.|view\.(?!fold|unfold|resetStyling|theme|labels|lines|comfortable|direction|strength)|help\.)/;
 for (const c of list) {
   if (READ_ONLY_SAFE.test(c.id)) continue;
   const enabled = c.enabled;
@@ -241,7 +255,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
   {
     label: 'File',
     items: [
-      'file.new', 'file.open', { label: 'Open recent', items: [] }, '-', 'file.save', 'file.saveAs', '-', 'file.drive', 'file.driveSave', '-',
+      'file.new', 'file.template', 'file.open', { label: 'Open recent', items: [] }, '-', 'file.save', 'file.saveAs', '-', 'file.drive', 'file.driveSave', '-',
       { label: 'Import', items: ['file.importOutline', 'file.importMup'] },
       { label: 'Export', items: ['file.exportPng', 'file.exportSvg', 'file.exportPdf', 'file.exportHtml', '-', 'file.exportMd', 'file.exportTxt', 'file.exportNotes'] },
       '-', 'file.share', '-', 'file.history', 'file.rename',
@@ -261,8 +275,9 @@ export const menus: { label: string; items: MenuItem[] }[] = [
     label: 'View',
     items: [
       { label: 'Fold / unfold', items: ['view.fold', 'view.foldLevel', 'view.unfoldLevel', 'view.foldAll', 'view.unfoldAll'] },
-      'view.minimap', 'view.grid', 'view.comfortable', 'view.notes', 'view.comments',
+      'view.minimap', 'view.grid', 'view.comfortable', 'view.strength', 'view.notes', 'view.comments',
       { label: 'Labels', items: ['view.labels.none', 'view.labels.level', 'view.labels.hierarchical', 'view.labels.sequential'] },
+      { label: 'Layout', items: ['view.direction.down', 'view.direction.right', 'view.direction.both'] },
       { label: 'Lines', items: ['view.lines.curved', 'view.lines.straight', 'view.lines.elbow'] },
       { label: 'Appearance', items: ['view.appearance.system', 'view.appearance.light', 'view.appearance.dark'] },
       '-', 'view.zoomIn', 'view.zoomOut', 'view.fit', 'view.recenter', '-', 'view.present', 'view.fullscreen', '-', 'view.theme', 'view.resetStyling',
@@ -287,6 +302,7 @@ export const nodeContextMenu: MenuItem[] = [
   { label: 'Fold / unfold', items: ['view.fold', 'view.foldLevel', 'view.unfoldLevel', '-', 'view.foldAll', 'view.unfoldAll'] }, '-',
   'edit.cut', 'edit.copy', 'edit.paste', '-',
   'edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle', '-',
+  { label: 'Strength', items: ['edit.rate.5', 'edit.rate.4', 'edit.rate.3', 'edit.rate.2', 'edit.rate.1', '-', 'edit.rate.clear'] },
   'edit.lineLabel', 'edit.implicit', 'edit.toReason', 'edit.toObjection', 'edit.conclusion', '-',
   'edit.detach', 'edit.resetPosition', 'edit.resetSize', '-',
   'edit.delete',
@@ -344,6 +360,8 @@ export function commandForKey(e: KeyboardEvent): string | null {
     if (code === 'KeyT') return 'edit.implicit';
     if (code === 'KeyF') return 'view.foldLevel';
     if (code === 'KeyN') return 'insert.sticky';
+    if (/^Digit[1-5]$/.test(code)) return `edit.rate.${code.slice(5)}`;
+    if (code === 'Digit0') return 'edit.rate.clear';
     return null;
   }
   if (mod) return null;

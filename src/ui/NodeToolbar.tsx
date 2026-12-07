@@ -6,8 +6,9 @@ import { FONTS, FONT_SIZES, PALETTE, fontCss } from '../theme';
 import { useDismiss } from './Menu';
 import { Emoji } from './Emoji';
 import { TagPicker } from './Tags';
+import { fromRating, strengthColor } from '../model/strength';
 
-type Pop = 'tags' | 'image' | 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
+type Pop = 'strength' | 'tags' | 'image' | 'font' | 'fill' | 'color' | 'size' | 'format' | 'align' | 'list' | 'react' | null;
 
 /**
  * Floating toolbar above the selected box or sticky note. Each group of related settings
@@ -180,6 +181,25 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
             {pop === 'tags' ? <TagPicker editor={editor} onDone={close} /> : null}
           </div>
           <div className="tb-item">
+            <button className={node.strength ? 'on' : ''} title="How strong is it? (Alt+1 to Alt+5)" aria-label="Strength" aria-expanded={pop === 'strength'} onClick={() => toggle('strength')}>
+              <StrengthIcon />
+            </button>
+            {pop === 'strength' ? (
+              <div className="popover tb-strength" role="group" aria-label="Strength">
+                <span className="tb-pop-title">How much do you accept this?</span>
+                <div className="strength-dots">
+                  {[1, 2, 3, 4, 5].map((r) => (
+                    <button key={r} className={node.strength === r ? 'on' : ''} aria-pressed={node.strength === r} title={`${r} of 5 · ${['weak', 'doubtful', 'unsure', 'likely', 'strong'][r - 1]} (Alt+${r})`}
+                      style={{ '--dot': strengthColor(fromRating(r)) } as React.CSSProperties}
+                      onClick={() => { editor.rate(node.strength === r ? null : r); }}>{r}</button>
+                  ))}
+                </div>
+                <span className="tb-pop-hint">Weak ← → strong. Claims above it get their strength from these ratings.</span>
+                {node.strength ? <button className="link-button" onClick={() => { editor.rate(null); close(); }}>Clear rating</button> : null}
+              </div>
+            ) : null}
+          </div>
+          <div className="tb-item">
             <button title="React" aria-label="React" aria-expanded={pop === 'react'} onClick={() => toggle('react')}><Emoji e="😊" size={16} /></button>
             {pop === 'react' ? (
               <div className="popover reactions" role="listbox" aria-label="Reactions">
@@ -330,3 +350,13 @@ function PlusIcon() {
   );
 }
 
+
+function StrengthIcon() {
+  return (
+    <svg {...svg}>
+      <path d="M3 13a6 6 0 0112 0" />
+      <path d="M9 13l3-4" />
+      <circle cx="9" cy="13" r="0.8" fill="currentColor" />
+    </svg>
+  );
+}

@@ -83,5 +83,117 @@ export const SAMPLE: MapSpec = {
       objections: [{ text: 'A small rota can cover Fridays', note: 'An objection to an objection is a rebuttal.' }],
     }],
   }],
-  stickies: [{ text: 'Tip: select a box and press Alt+S for a reason, Alt+O for an objection. Ctrl+K finds any command.', x: 420, y: -190 }],
+  stickies: [{ text: 'Tip: select a box and press Alt+S for a reason, Alt+O for an objection. Ctrl+K finds any command.', x: -460, y: -330 }],
 };
+
+export interface Template {
+  id: string;
+  name: string;
+  /** One line on when to use it. */
+  blurb: string;
+  map: MapSpec;
+}
+
+/** Ready-made starting points. Every box is a prompt to overwrite. */
+export const TEMPLATES: Template[] = [
+  {
+    id: 'decision',
+    name: 'Make a decision',
+    blurb: 'Should we do it? Weigh the reasons for and against.',
+    map: {
+      title: 'Decision',
+      roots: [{
+        text: 'We should … (write the decision)',
+        reasons: [
+          { text: 'Benefit: what gets better', reasons: ['Evidence for this benefit'] },
+          'Another benefit',
+        ],
+        objections: [
+          { text: 'Cost or risk: what could go wrong', objections: ['How we could reduce this risk'] },
+          'Another drawback',
+        ],
+      }],
+    },
+  },
+  {
+    id: 'compare',
+    name: 'Compare two options',
+    blurb: 'Two options side by side, each with its pros and cons.',
+    map: {
+      title: 'Compare options',
+      roots: [
+        { text: 'Option A is the better choice', reasons: ['A strength of A', 'Another strength of A'], objections: ['A weakness of A'] },
+        { text: 'Option B is the better choice', reasons: ['A strength of B', 'Another strength of B'], objections: ['A weakness of B'] },
+      ],
+    },
+  },
+  {
+    id: 'critique',
+    name: 'Critique an article',
+    blurb: 'Lay out an author’s argument, then question it.',
+    map: {
+      title: 'Article critique',
+      roots: [{
+        text: 'The author’s main claim',
+        note: 'Write the claim in your own words. Add the source in Workspace → Evidence.',
+        reasons: [
+          [{ text: 'A premise the author states' }, { text: 'An assumption the author needs but doesn’t say', implicit: true }],
+          { text: 'The author’s evidence', objections: ['Is the evidence good enough? Why not?'] },
+        ],
+        objections: [{ text: 'A counterexample or a weakness', objections: ['How the author could reply'] }],
+      }],
+    },
+  },
+  {
+    id: 'debate',
+    name: 'Debate a motion',
+    blurb: 'Government and opposition cases, with rebuttals.',
+    map: {
+      title: 'Debate',
+      roots: [{
+        text: 'This house would … (the motion)',
+        reasons: [
+          { text: 'First argument for the motion', objections: ['Opposition rebuttal'] },
+          { text: 'Second argument for the motion', objections: ['Opposition rebuttal'] },
+        ],
+        objections: [
+          { text: 'First argument against the motion', objections: ['Government rebuttal'] },
+          { text: 'Second argument against the motion', objections: ['Government rebuttal'] },
+        ],
+      }],
+    },
+  },
+  {
+    id: 'problem',
+    name: 'Propose a solution',
+    blurb: 'A problem, a fix, and whether the fix will work.',
+    map: {
+      title: 'Proposal',
+      roots: [{
+        text: 'We should solve … by …',
+        reasons: [
+          [{ text: 'There is a real problem: …' }, { text: 'This plan would solve it' }],
+          'The plan is affordable and doable',
+        ],
+        objections: ['It might not work because …', 'A better alternative is …'],
+      }],
+    },
+  },
+  {
+    id: 'research',
+    name: 'Back a claim with evidence',
+    blurb: 'A thesis, its evidence, and the doubts to answer.',
+    map: {
+      title: 'Research claim',
+      roots: [{
+        text: 'Thesis: …',
+        reasons: [
+          { text: 'Finding 1 (add the source)', reasons: ['Study or data that shows it'] },
+          { text: 'Finding 2 (add the source)', reasons: ['Study or data that shows it'] },
+        ],
+        objections: [{ text: 'Limitation or contrary finding', objections: ['Why the thesis still holds'] }],
+      }],
+    },
+  },
+  { id: 'sample', name: 'Sample map', blurb: 'A finished example to explore.', map: SAMPLE },
+];

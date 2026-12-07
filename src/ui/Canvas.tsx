@@ -19,6 +19,7 @@ import { attach, dropLabel } from '../model/workspace';
 import { NodeEditor } from './NodeEditor';
 import { Emoji } from './Emoji';
 import { TagChips } from './Tags';
+import { strengthColor } from '../model/strength';
 
 
 interface Props {
@@ -674,7 +675,13 @@ function ArrowMarker({ id, style }: { id: string; style?: ConnectorStyle }) {
   );
 }
 
-export function edgePath(x1: number, y1: number, x2: number, y2: number, style: LineStyle): string {
+export function edgePath(x1: number, y1: number, x2: number, y2: number, style: LineStyle, dir?: 'h'): string {
+  if (dir === 'h') {
+    const mx = (x1 + x2) / 2;
+    if (style === 'straight') return `M${x1} ${y1} L${x2} ${y2}`;
+    if (style === 'elbow') return `M${x1} ${y1} H${mx} V${y2} H${x2}`;
+    return `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
+  }
   const my = (y1 + y2) / 2;
   if (style === 'straight') return `M${x1} ${y1} L${x2} ${y2}`;
   if (style === 'elbow') return `M${x1} ${y1} V${my} H${x2} V${y2}`;
@@ -684,7 +691,7 @@ export function edgePath(x1: number, y1: number, x2: number, y2: number, style: 
 function EdgePath({ edge, from, to, lineStyle, hit, connector, selected }: { connector?: ConnectorStyle; edge: Edge; from: Off; to: Off; lineStyle: LineStyle; hit?: boolean; selected?: boolean }) {
   const x1 = edge.x1 + from.dx, y1 = edge.y1 + from.dy;
   const x2 = edge.x2 + to.dx, y2 = edge.y2 + to.dy;
-  const d = edgePath(x1, y1, x2, y2, lineStyle);
+  const d = edgePath(x1, y1, x2, y2, lineStyle, edge.dir);
   // A wide, invisible copy of the line: click it to pick the group, double-click to write on it.
   if (hit) return <path className="edge-hit" data-node-id={edge.from} d={d} />;
   const arrow: ArrowMode = arrowOf(connector, 'none');
@@ -773,7 +780,7 @@ function GroupView({ editor, box, node, offset, selected, dropTarget }: { editor
   return (
     <div
       data-node-id={box.id}
-      className={`group group-${box.kind}${node.connector ? ' custom-bracket' : ''}${selected ? ' selected' : ''}${dropTarget ? ' drop-target' : ''}${offset.dx || offset.dy ? ' moving' : ''}${editor.filteredOut(node.id) ? ' filtered-out' : ''}`}
+      className={`group group-${box.kind}${node.connector ? ' custom-bracket' : ''}${selected ? ' selected' : ''}${dropTarget ? ' drop-target' : ''}${offset.dx || offset.dy ? ' moving' : ''}${editor.filteredOut(node.id) ? ' filtered-out' : ''}${box.side ? ` side-${box.side}` : ''}`}
       style={{
         left: box.x + offset.dx, top: box.y + offset.dy, width: box.w, height: box.h,
         ...(st.fill ? { background: st.fill } : {}), ...(st.border ? { borderColor: st.border } : {}),
@@ -889,6 +896,17 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       {offStance ? <span className={`stance-bar stance-${groupKind}`} aria-hidden="true" /> : null}
       {label ? <span className="node-label">{label}</span> : null}
       {node.tags?.length && !editing ? <TagChips editor={editor} tags={node.tags} /> : null}
+      {(() => {
+        const s = node.kind === 'claim' ? editor.strengths.get(node.id) : undefined;
+        if (!s || (!s.computed && !node.strength)) return null;
+        const pct = Math.round(s.value * 100);
+        return (
+          <span className="strength-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+            title={s.computed ? `Strength ${pct}%, worked out from the ratings below it${node.strength ? ` and your rating (${node.strength} of 5)` : ''}` : `Your rating: ${node.strength} of 5`}>
+            <span style={{ width: `${pct}%`, background: strengthColor(s.value) }} />
+          </span>
+        );
+      })()}
       {node.kind==='sticky'&&!editor.readOnly&&!editor.presentation&&!editing&&<span className="wire-handle" data-wire={node.id} title="Drag to connect this note to a box">↗</span>}
       {canResize ? (
         <span className={claim ? 'sticky-resize box-resize' : 'sticky-resize'} title="Drag to resize" aria-label={claim ? 'Resize box' : 'Resize note'} onPointerDown={startResize} onDoubleClick={claim ? (e) => { e.stopPropagation(); editor.resizeClaim(node.id, null); } : undefined} />

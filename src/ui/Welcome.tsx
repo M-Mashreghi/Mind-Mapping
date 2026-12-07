@@ -61,7 +61,8 @@ export function Welcome({ editor, onClose, touch }: { editor: Editor; onClose: (
         </ol>
         <div className="welcome-actions">
           <button className="primary" onClick={() => done(() => void editor.newFromTemplate(SAMPLE))}>Explore a sample map</button>
-          <button onClick={() => done()}>Start with an empty map</button>
+          <button onClick={() => done(() => window.dispatchEvent(new CustomEvent('argmap:templates')))}>Start from a template</button>
+          <button onClick={() => done()}>Empty map</button>
           <button className="link-button" onClick={() => done(() => void editor.open())}>Open a file…</button>
         </div>
       </div>

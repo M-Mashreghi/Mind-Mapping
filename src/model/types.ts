@@ -154,6 +154,10 @@ export interface Theme {
   density: 'compact' | 'comfortable';
   numbering: Numbering;
   lineStyle: LineStyle;
+  /** Which way the map grows: down, to the right, or reasons right and objections left. */
+  direction: 'down' | 'right' | 'both';
+  /** Show each claim's strength, worked out from the ratings of what supports and opposes it. */
+  showStrength: boolean;
   /** Write "Because" / "But" on lines that have no words of their own. */
   lineLabels: boolean;
   lineWidth: number;
@@ -176,6 +180,8 @@ export const DEFAULT_THEME: Theme = {
   density: 'compact',
   numbering: 'level',
   lineStyle: 'elbow',
+  direction: 'down',
+  showStrength: true,
   lineLabels: false,
   lineWidth: 1.5,
   font: 'system',

@@ -99,7 +99,9 @@ PDF export are desktop-only for now.
 
 - Claims, **reasons** (green) and **objections** (red); several premises in one reason are co-premises
 - Implicit (unstated) claims drawn with a dashed border
-- Automatic top-down layout, drag to nudge, drag onto a claim or reason to restructure
+- Automatic layout **top down, left to right, or both sides like a mind map** (reasons right, objections left): **View → Layout** or the style panel. Drag to nudge, drag onto a claim or reason to restructure
+- **Templates** (File → New from template…): decision, compare two options, critique an article, debate, proposal, research claim
+- **Argument strength**: rate a box from 1 (weak) to 5 (strong) with the gauge button or Alt+1…Alt+5. Each claim shows a bar worked out from the ratings below it: co-premises count as strong as the weakest one, reasons push a claim up and objections push it down. **View → Show argument strength** hides the bars
 - Fold and unfold branches, zoom, pan, grid
 - Undo/redo, cut/copy/paste of whole branches (plain text pastes as claims)
 - Right-to-left text such as Persian or Arabic works in any box

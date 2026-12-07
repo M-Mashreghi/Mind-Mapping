@@ -82,6 +82,9 @@ export function ThemePanel({ editor, onClose }: { editor: Editor; onClose: () =>
             <h3>Map style</h3>
             <Choice value={t.mapStyle} onChange={(mapStyle) => set({ mapStyle })}
               options={[{ value: 'standard', label: 'Standard' }, { value: 'bold', label: 'High impact' }]} />
+            <h3>Direction</h3>
+            <Choice value={t.direction} onChange={(direction) => set({ direction })}
+              options={[{ value: 'down', label: 'Top down' }, { value: 'right', label: 'Left to right' }, { value: 'both', label: 'Both sides' }]} />
             <h3>Density</h3>
             <Choice value={t.density} onChange={(density) => set({ density })}
               options={[{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }]} />
