@@ -1,3 +1,8 @@
+import { MapSpec, buildMap } from './model/templates';
+import { toHtmlPage } from './export/html';
+import { arrangeMap } from './layout/directions';
+import { Strength, computeStrengths } from './model/strength';
+import { importOutlineFile, looksIndented, outlineToClip, parseIndented } from './model/importers';
 import { ClipNode, MapDoc, newMapFile } from './model/doc';
 import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode, STICKY } from './model/types';
 import { importMindMup } from './model/mindmup';
@@ -29,8 +34,8 @@ export function parseAddress(input: string): { httpBase: string; wsBase: string;
   return { httpBase, wsBase, code };
 }
 import { parseMapFile, serialize, FILE_EXTENSION } from './model/file';
-import { layoutMap, LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
-import { platform } from './platform/platform';
+import { LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
+import { isAppleMobile, platform } from './platform/platform';
 
 export interface View {
   zoom: number;
@@ -78,10 +83,16 @@ export class Editor {
   view: View = { zoom: 1, x: 0, y: 0 };
   viewport = { w: 1000, h: 700 };
   showGrid = true;
+  /** The small overview of the whole map in the corner. */
+  showMinimap = (() => {
+    try { return localStorage.getItem('argument-mapper:minimap') !== 'off'; } catch { return true; }
+  })();
   /** Id of the selected free-form connection, if any. */
   selectedConnection: string | null = null;
   notesOpen = false;
   find: { query: string; matches: string[]; index: number } | null = null;
+  /** Only boxes with this tag are shown at full strength. */
+  tagFilter: string | null = null;
   appearance: 'system' | 'light' | 'dark' = 'system';
   file: FileState = { name: 'Untitled argument.amap', dirty: false };
   message: { text: string; kind: 'info' | 'error' } | null = null;
@@ -211,10 +222,30 @@ export class Editor {
       // co-premises, bracket and line make room as it grows.
       const p = this.resizePreview;
       const nodes = p ? this.doc.all().map((n) => (n.id === p.id ? { ...n, w: p.w, h: p.h } : n)) : this.doc.all();
-      this.layoutCache = layoutMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()));
+      this.layoutCache = arrangeMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()), theme.direction);
       this.layoutVersion = this.version;
     }
     return this.layoutCache;
+  }
+
+  private strengthCache: { version: number; values: Map<string, Strength> } | null = null;
+
+  /** Each claim's strength from the ratings, when the map has ratings and they are shown. */
+  get strengths(): Map<string, Strength> {
+    if (!this.doc.theme.showStrength) return new Map();
+    if (!this.strengthCache || this.strengthCache.version !== this.version) {
+      this.strengthCache = { version: this.version, values: computeStrengths(this.doc.all()) };
+    }
+    return this.strengthCache.values;
+  }
+
+  /** Rate the selected boxes from 1 (weak) to 5 (strong), or clear the rating. */
+  rate(value: number | null): void {
+    if (this.readOnly) return this.flashReadOnly();
+    const ids = this.selection.filter((id) => this.doc.get(id)?.kind === 'claim');
+    if (!ids.length) return;
+    this.doc.setStrength(ids, value);
+    if (value && !this.doc.theme.showStrength) this.setTheme({ showStrength: true });
   }
 
   /** Number labels for claims, per the theme's numbering mode. */
@@ -326,6 +357,16 @@ export class Editor {
     const file = newMapFile();
     this.loadFile(file);
     this.select([file.nodes[0].id]);
+  }
+
+  /** Start a new map from a template or the sample map. */
+  async newFromTemplate(spec: MapSpec): Promise<void> {
+    if (!(await this.confirmDiscard())) return;
+    this.clearDraft();
+    const file = buildMap(spec);
+    this.loadFile(file);
+    const root = file.nodes.find((n) => n.kind === 'claim' && !n.parent);
+    if (root) this.select([root.id]);
   }
 
   async open(): Promise<void> {
@@ -901,6 +942,8 @@ export class Editor {
       } catch {
         clip = null;
       }
+    } else if (text && looksIndented(text)) {
+      clip = outlineToClip(parseIndented(text).items);
     } else if (text && text.trim()) {
       clip = text
         .split(/\r?\n/)
@@ -1206,6 +1249,16 @@ export class Editor {
     if (nx !== x || ny !== y) this.setView({ x: nx, y: ny });
   }
 
+  toggleMinimap(show = !this.showMinimap): void {
+    this.showMinimap = show;
+    try {
+      localStorage.setItem('argument-mapper:minimap', show ? 'on' : 'off');
+    } catch {
+      /* ignore */
+    }
+    this.emit();
+  }
+
   toggleGrid(): void {
     this.showGrid = !this.showGrid;
     this.emit();
@@ -1392,6 +1445,42 @@ export class Editor {
     this.selectConnection(id);
   }
 
+  // ------------------------------------------------------------------- tags
+
+  setTagFilter(tag: string | null): void {
+    this.tagFilter = tag && this.tagFilter?.toLocaleLowerCase() !== tag.toLocaleLowerCase() ? tag : null;
+    this.emit();
+  }
+
+  /** Whether a box is dimmed by the tag filter. */
+  filteredOut(id: string): boolean {
+    if (!this.tagFilter) return false;
+    const want = this.tagFilter.toLocaleLowerCase();
+    const has = (nid: string) => !!this.doc.get(nid)?.tags?.some((t) => t.toLocaleLowerCase() === want);
+    const n = this.doc.get(id);
+    if (!n) return false;
+    if (n.kind === 'reason' || n.kind === 'objection') return !has(id) && !this.doc.children(id).some((c) => has(c.id));
+    return !has(id);
+  }
+
+  /** Add the tag to every selected box, or take it off if they all have it. */
+  toggleTag(tag: string): void {
+    if (this.readOnly) return this.flashReadOnly();
+    tag = tag.trim().replace(/^#/, '');
+    if (!tag) return;
+    const ids = this.selection.filter((id) => isTextNode(this.doc.get(id)));
+    if (!ids.length) return;
+    const key = tag.toLocaleLowerCase();
+    const hasIt = (id: string) => !!this.doc.get(id)?.tags?.some((t) => t.toLocaleLowerCase() === key);
+    const remove = ids.every(hasIt);
+    this.doc.transact(() => {
+      for (const id of ids) {
+        const cur = this.doc.get(id)?.tags ?? [];
+        this.doc.setTags(id, remove ? cur.filter((t) => t.toLocaleLowerCase() !== key) : [...cur, tag]);
+      }
+    });
+  }
+
   // ------------------------------------------------------------------- find
 
   openFind(): void {
@@ -1409,7 +1498,7 @@ export class Editor {
     const q = query.trim().toLocaleLowerCase();
     const matches = q
       ? this.doc.all()
-          .filter((n) => isTextNode(n) && `${n.text}\n${n.note ?? ''}`.toLocaleLowerCase().includes(q))
+          .filter((n) => isTextNode(n) && `${n.text}\n${n.note ?? ''}\n${(n.tags ?? []).join('\n')}`.toLocaleLowerCase().includes(q))
           .sort((a, b) => {
             const ba = this.layout.boxes.get(a.id), bb = this.layout.boxes.get(b.id);
             return (ba?.y ?? 0) - (bb?.y ?? 0) || (ba?.x ?? 0) - (bb?.x ?? 0);
@@ -1419,6 +1508,39 @@ export class Editor {
     this.find = { query, matches, index: 0 };
     if (jump && matches.length) this.revealMatch(0);
     else this.emit();
+  }
+
+  /** Replace the current match's text (box text only, not notes), then move to the next match. */
+  replaceCurrent(replacement: string): void {
+    if (!this.find || !this.find.matches.length) return;
+    if (this.readOnly) return this.flashReadOnly();
+    const id = this.find.matches[this.find.index];
+    const n = this.doc.get(id);
+    const next = n ? replaceAll(n.text, this.find.query.trim(), replacement) : null;
+    if (!n || next === null || next === n.text) { this.findStep(1); return; }
+    this.doc.setText(id, next);
+    const index = this.find.index;
+    this.runFind(this.find.query, false);
+    if (this.find.matches.length) this.revealMatch(Math.min(index, this.find.matches.length - 1));
+    else this.emit();
+  }
+
+  /** Replace the search text in every box. Returns how many boxes changed. */
+  replaceEverywhere(replacement: string): number {
+    if (!this.find) return 0;
+    if (this.readOnly) { this.flashReadOnly(); return 0; }
+    const q = this.find.query.trim();
+    let changed = 0;
+    this.doc.transact(() => {
+      for (const n of this.doc.all()) {
+        if (!isTextNode(n)) continue;
+        const next = replaceAll(n.text, q, replacement);
+        if (next !== null && next !== n.text) { this.doc.setText(n.id, next); changed++; }
+      }
+    });
+    this.runFind(this.find.query, false);
+    this.flash(changed ? `Replaced in ${changed} ${changed === 1 ? 'box' : 'boxes'}.` : 'Nothing to replace in box text.');
+    return changed;
   }
 
   findStep(dir: 1 | -1): void {
@@ -1456,6 +1578,28 @@ export class Editor {
     this.flash(`Restored the version from ${new Date(snap.savedAt).toLocaleString()}. Undo to go back.`);
   }
 
+  /** Import an outline or another app's mind map: text, Markdown, OPML, FreeMind or XMind. */
+  async importOutline(): Promise<void> {
+    if (!(await this.confirmDiscard())) return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (!isAppleMobile()) input.accept = '.txt,.md,.markdown,.opml,.mm,.xmind,text/plain,text/markdown';
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      try {
+        const spec = importOutlineFile(f.name, new Uint8Array(await f.arrayBuffer()));
+        const file = buildMap(spec);
+        this.clearDraft();
+        this.loadFile(file, { name: `${file.title}.amap`, dirty: true });
+        this.flash(`Imported ${f.name}.`);
+      } catch (e) {
+        this.flash((e as Error).message, 'error');
+      }
+    };
+    input.click();
+  }
+
   async importMindMupFile(): Promise<void> {
     if (!(await this.confirmDiscard())) return;
     const input = document.createElement('input');
@@ -1483,7 +1627,7 @@ export class Editor {
     const ids=new Set(this.doc.subtreeIds(id).filter(k=>k!==id));
     const nodes=this.doc.all().map(n=>ids.has(n.id)?{...n,dx:undefined,dy:undefined}:n);
     const t=this.doc.theme;
-    const plan=layoutMap(nodes,n=>this.measure(n,t),t.density,t.lineLabels||nodes.some(n=>(n.kind==='reason'||n.kind==='objection')&&!!n.text.trim()));
+    const plan=arrangeMap(nodes,n=>this.measure(n,t),t.density,t.lineLabels||nodes.some(n=>(n.kind==='reason'||n.kind==='objection')&&!!n.text.trim()),t.direction);
     return [...plan.boxes.values()].filter(b=>ids.has(b.id)).filter(b=>{const old=this.layout.boxes.get(b.id);return old&&(b.x!==old.x||b.y!==old.y);});
   }
 
@@ -1517,7 +1661,7 @@ export class Editor {
     });
   }
 
-  async exportAs(kind: 'png' | 'svg' | 'pdf' | 'md' | 'txt'): Promise<void> {
+  async exportAs(kind: 'png' | 'svg' | 'pdf' | 'md' | 'txt' | 'html'): Promise<void> {
     this.commitEditing();
     try {
       let saved: { name: string } | null = null;
@@ -1532,6 +1676,9 @@ export class Editor {
       } else if (kind === 'pdf') {
         const { svg, width, height } = await this.svg(true);
         saved = await platform.exportPdf(svg, width, height, `${base}.pdf`);
+      } else if (kind === 'html') {
+        const { svg } = await this.svg(true);
+        saved = await platform.exportFile(`${base}.html`, toHtmlPage(this.doc.title, svg, this.doc.all()), { name: 'Web page', extensions: ['html'] });
       } else if (kind === 'md') {
         saved = await platform.exportFile(`${base}.md`, toMarkdown(this.doc.title, this.doc.all()), { name: 'Markdown', extensions: ['md'] });
       } else {
@@ -1817,4 +1964,16 @@ export class Editor {
     this.showComments = !this.showComments;
     this.emit();
   }
+}
+
+/** Replace every occurrence of `query` in `text`, ignoring case. Null when the query is empty. */
+export function replaceAll(text: string, query: string, replacement: string): string | null {
+  if (!query) return null;
+  const hay = text.toLocaleLowerCase(), needle = query.toLocaleLowerCase();
+  let out = '', from = 0;
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, from)) {
+    out += text.slice(from, i) + replacement;
+    from = i + needle.length;
+  }
+  return out + text.slice(from);
 }

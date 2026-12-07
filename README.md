@@ -75,6 +75,16 @@ first share or join a map, allow **Local Network** access so others can be found
 
 `.amap` files open in the app when you double-click them after installing.
 
+### On iPhone and iPad (no App Store needed)
+
+Open **https://m-mashreghi.github.io/Mind-Mapping/** in Safari, tap **Share** and choose
+**Add to Home Screen**. The app then opens full screen from its own icon and works offline
+after the first visit. Your map is kept on the device as you work. **Save** opens the share
+sheet, where **Save to Files** keeps an `.amap` file; **Open** picks one from Files. It can
+join a map someone shares from the desktop app on the same Wi-Fi: scan the QR code in their
+**Share** window with the Camera app. Hosting a map and Google Drive need the desktop app.
+The same address works as an installable web app on Android and desktop browsers too.
+
 ### On Android
 
 The Android app is the same editor. Pan with one finger, pinch with two to zoom, double-tap
@@ -89,7 +99,9 @@ PDF export are desktop-only for now.
 
 - Claims, **reasons** (green) and **objections** (red); several premises in one reason are co-premises
 - Implicit (unstated) claims drawn with a dashed border
-- Automatic top-down layout, drag to nudge, drag onto a claim or reason to restructure
+- Automatic layout **top down, left to right, or both sides like a mind map** (reasons right, objections left): **View → Layout** or the style panel. Drag to nudge, drag onto a claim or reason to restructure
+- **Templates** (File → New from template…): decision, compare two options, critique an article, debate, proposal, research claim
+- **Argument strength**: rate a box from 1 (weak) to 5 (strong) with the gauge button or Alt+1…Alt+5. Each claim shows a bar worked out from the ratings below it: co-premises count as strong as the weakest one, reasons push a claim up and objections push it down. **View → Show argument strength** hides the bars
 - Fold and unfold branches, zoom, pan, grid
 - Undo/redo, cut/copy/paste of whole branches (plain text pastes as claims)
 - Right-to-left text such as Persian or Arabic works in any box
@@ -100,8 +112,11 @@ PDF export are desktop-only for now.
 - Presentation mode: full screen, one claim at a time in speaking order, with claims still to come shown faint (F5 or the Present button)
 - Numbering labels (by level, hierarchical, sequential)
 - Notes on any box, a notes panel with search, sticky notes, dashed connections between any two boxes (Alt+Click)
-- Find (Ctrl+F) across box text and notes
-- Export to PNG, SVG, PDF, Markdown or plain-text outline, and notes; import MindMup `.mup` files
+- Find (Ctrl+F) and replace (Ctrl+H) across box text, notes and tags; Ctrl+K finds any command or box
+- **Tags** on boxes (the **#** button), shown as chips; click a chip or **# Filter by tag** to dim everything else
+- Map overview in the corner (M) and alignment guides while dragging (hold Alt to place freely)
+- Export to PNG, SVG, PDF, a **web page anyone can open** (pan, zoom and an outline with notes), Markdown or plain-text outline, and notes
+- Import MindMup `.mup` files and outlines or mind maps from **indented text, Markdown, OPML, XMind and FreeMind**: each line or topic supports the one above it, and "Objection:" or "But:" in front makes it an objection. Pasting indented text adds it as a branch
 - Version history kept inside the map file, with one-click restore
 - **Work together on your local network**: one person shares the map from the desktop app,
   others join from the app or from any browser; live edits, cursors and selections,
@@ -197,16 +212,19 @@ back.
 | Edit text | Space, F2, double-click or just start typing |
 | Toggle implicit claim | Alt+T |
 | Sticky note / connection | Alt+N / Alt+Click |
-| Note / notes panel / link | N / Shift+N / Ctrl+K |
+| Note / notes panel / link | N / Shift+N / Ctrl+Shift+K |
 | Bold / italic / underline / strike | Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+Shift+X |
 | Larger / smaller text | T / Shift+T |
 | Copy / paste style | Ctrl+Alt+C / Ctrl+Alt+V |
-| Find | Ctrl+F |
+| Find a command or a box | Ctrl+K |
+| Find / replace | Ctrl+F / Ctrl+H |
+| Map overview in the corner | M |
 | Detach from parent | D |
 | Fold / fold one level / unfold one level | F / Alt+F / Shift+F |
 | Zoom in / out / fit / recenter | Ctrl++ / Ctrl+- / Ctrl+1 / Ctrl+0 |
 | Present (one claim at a time; ← → or Space to move, Esc to end) | F5 |
 | Move selection | Arrow keys |
+| Place a dragged box without lining it up | Hold Alt while dragging |
 
 The full list is under **Help → Keyboard shortcuts** (Ctrl+/).
 

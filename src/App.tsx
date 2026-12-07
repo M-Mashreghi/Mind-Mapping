@@ -12,6 +12,11 @@ import { AddHandles, NodeToolbar } from './ui/NodeToolbar';
 import { Dock } from './ui/Dock';
 import { NotesPanel } from './ui/NotesPanel';
 import { FindBar } from './ui/FindBar';
+import { CommandPalette } from './ui/CommandPalette';
+import { Minimap } from './ui/Minimap';
+import { Welcome, shouldWelcome } from './ui/Welcome';
+import { TagFilterBar } from './ui/Tags';
+import { TemplatesDialog } from './ui/TemplatesDialog';
 import { ThemePanel } from './ui/ThemePanel';
 import { ShareDialog, RequestRow } from './ui/ShareDialog';
 import { DriveDialog } from './ui/DriveDialog';
@@ -50,7 +55,7 @@ function isTextField(el: EventTarget | null): boolean {
 export function App() {
   useSyncExternalStore(editor.subscribe, editor.getVersion);
   const [menu, setMenu] = useState<{ kind: 'node' | 'canvas'; x: number; y: number } | null>(null);
-  const [dialog, setDialog] = useState<'shortcuts' | 'about' | 'theme' | 'history' | 'share' | 'drive' | null>(editor.pendingJoin ? 'share' : null);
+  const [dialog, setDialog] = useState<'shortcuts' | 'about' | 'theme' | 'history' | 'share' | 'drive' | 'palette' | 'welcome' | 'templates' | null>(editor.pendingJoin ? 'share' : shouldWelcome(editor) ? 'welcome' : null);
   const [workspace,setWorkspace]=useState(false);
   const mobile = useIsMobile();
   const [sheet, setSheet] = useState<'menu' | 'style' | null>(null);
@@ -78,6 +83,12 @@ export function App() {
     const onHistory = () => setDialog('history');
     const onShare = () => setDialog('share');
     const onDrive = () => setDialog('drive');
+    const onWelcome = () => setDialog('welcome');
+    const onTemplates = () => setDialog('templates');
+    window.addEventListener('argmap:templates', onTemplates);
+    window.addEventListener('argmap:welcome', onWelcome);
+    const onPalette = () => setDialog((d) => (d === 'palette' ? null : d ?? 'palette'));
+    window.addEventListener('argmap:palette', onPalette);
     window.addEventListener('argmap:share', onShare);
     window.addEventListener('argmap:drive', onDrive);
     window.addEventListener('argmap:history', onHistory);
@@ -86,6 +97,9 @@ export function App() {
     window.addEventListener('argmap:theme', onTheme);
     return () => {
       window.removeEventListener('argmap:theme', onTheme);
+      window.removeEventListener('argmap:palette', onPalette);
+      window.removeEventListener('argmap:welcome', onWelcome);
+      window.removeEventListener('argmap:templates', onTemplates);
       window.removeEventListener('argmap:share', onShare);
       window.removeEventListener('argmap:drive', onDrive);
       window.removeEventListener('argmap:history', onHistory);
@@ -282,8 +296,10 @@ export function App() {
         </div>}
         {mobile ? null : <NodeToolbar editor={editor} onMore={(x, y) => setMenu({ kind: 'node', x, y })} />}
         {editor.find ? <FindBar editor={editor} /> : null}
+        <TagFilterBar editor={editor} />
 
         {mobile ? null : <Dock editor={editor} />}
+        {mobile || !editor.showMinimap ? null : <Minimap editor={editor} />}
 
         {mobile ? null : <div className="corner-tools"><div className="pill"><button style={{width:'auto',padding:'0 10px'}} aria-expanded={workspace} onClick={()=>setWorkspace(!workspace)}>Workspace</button></div>
           <div className="pill" role="toolbar" aria-label="Zoom">
@@ -344,6 +360,9 @@ export function App() {
         />
       ) : null}
       {dialog === 'shortcuts' ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === 'templates' ? <TemplatesDialog editor={editor} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'welcome' ? <Welcome editor={editor} touch={mobile} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'palette' ? <CommandPalette editor={editor} onClose={() => setDialog(null)} /> : null}
       {dialog === 'about' ? <AboutDialog onClose={() => setDialog(null)} /> : null}
       {dialog === 'theme' ? <ThemePanel editor={editor} onClose={() => setDialog(null)} /> : null}
       {dialog === 'history' ? <HistoryDialog editor={editor} onClose={() => setDialog(null)} /> : null}

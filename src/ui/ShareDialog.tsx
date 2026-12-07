@@ -1,3 +1,4 @@
+import { QrCode } from './QrCode';
 import { useEffect, useState } from 'react';
 import { Editor } from '../editor';
 import { FirewallStatus, platform, Role } from '../platform/platform';
@@ -88,6 +89,10 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
               <div className="share-link">
                 <code>{links[0]}</code>
                 <button onClick={() => copy(`${links[0]}/?join`, 'link')}>{copied === 'link' ? 'Copied' : 'Copy link'}</button>
+              </div>
+              <div className="share-qr">
+                <QrCode text={`${links[0]}/?join`} label="QR code to join this map" />
+                <p className="muted">Scan with a phone camera on the same Wi-Fi to open the map in its browser.</p>
               </div>
               {links.length > 1 ? (
                 <p className="share-address">Also reachable at: {links.slice(1).map((l) => <code key={l}>{l.replace('http://', '')}</code>)}</p>

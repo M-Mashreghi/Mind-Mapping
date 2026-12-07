@@ -278,9 +278,27 @@ function desktopPlatform(bridge: DesktopBridge): Platform {
   };
 }
 
+/** iPhone and iPad, including iPads that report themselves as a Mac. */
+export function isAppleMobile(nav: { userAgent: string; platform?: string; maxTouchPoints?: number } = navigator): boolean {
+  return /iPad|iPhone|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1);
+}
+
 function webPlatform(): Platform {
-  const download = (content: string | Uint8Array, name: string, type = 'application/json'): SavedFile => {
+  const ios = typeof navigator !== 'undefined' && isAppleMobile();
+  const download = async (content: string | Uint8Array, name: string, type = 'application/json'): Promise<SavedFile | null> => {
     const blob = new Blob([content as BlobPart], { type });
+    // iPhone: the share sheet offers "Save to Files", which a plain download does not do well.
+    if (ios && typeof File !== 'undefined' && navigator.canShare) {
+      const file = new File([blob], name, { type });
+      if (navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return { name };
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') return null;
+        }
+      }
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -295,7 +313,8 @@ function webPlatform(): Platform {
       new Promise((resolve) => {
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.amap,application/json';
+        // iPhone greys out files whose type it does not know, such as .amap.
+        if (!ios) input.accept = '.amap,application/json';
         input.onchange = async () => {
           const file = input.files?.[0];
           if (!file) return resolve(null);
@@ -321,7 +340,7 @@ function webPlatform(): Platform {
     openExternal: (url) => window.open(url, '_blank', 'noopener'),
     exportFile: async (name, data, filter) => {
       const ext = filter.extensions[0];
-      const type = ext === 'png' ? 'image/png' : ext === 'svg' ? 'image/svg+xml' : 'text/plain';
+      const type = ext === 'png' ? 'image/png' : ext === 'svg' ? 'image/svg+xml' : ext === 'html' ? 'text/html' : 'text/plain';
       return download(data, name, type);
     },
     exportPdf: async (svg, _w, _h, name) => {

@@ -146,7 +146,13 @@ function wrap(text: string, font: string, maxWidth: number): string[] {
   return out;
 }
 
-function edgePath(x1: number, y1: number, x2: number, y2: number, style: Theme['lineStyle']): string {
+function edgePath(x1: number, y1: number, x2: number, y2: number, style: Theme['lineStyle'], dir?: 'h'): string {
+  if (dir === 'h') {
+    const mx = (x1 + x2) / 2;
+    if (style === 'straight') return `M${x1} ${y1} L${x2} ${y2}`;
+    if (style === 'elbow') return `M${x1} ${y1} H${mx} V${y2} H${x2}`;
+    return `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
+  }
   const my = (y1 + y2) / 2;
   if (style === 'straight') return `M${x1} ${y1} L${x2} ${y2}`;
   if (style === 'elbow') return `M${x1} ${y1} V${my} H${x2} V${y2}`;
@@ -243,6 +249,14 @@ export async function buildSvg(input: SvgInput): Promise<{ svg: string; width: n
     const r = box.kind === 'reason';
     const stroke = n?.style?.border || (r ? c.reasonLine : c.objectionLine);
     const left = box.x + 2, right = box.x + box.w - 2, top = box.y + 4, bottom = box.y + 13, rr = 9;
+    if (box.side) {
+      // Sideways map: the bracket stands upright beside its premises.
+      const s = box.side === 'left' ? 1 : -1;
+      const edge = box.side === 'left' ? box.x + 4 : box.x + box.w - 4, inner = edge + s * 9;
+      const y0 = box.y + 2, y1 = box.y + box.h - 2;
+      parts.push(`<path d="M${inner} ${y0} A${rr} ${rr} 0 0 ${s > 0 ? 0 : 1} ${edge} ${y0 + rr} V${y1 - rr} A${rr} ${rr} 0 0 ${s > 0 ? 0 : 1} ${inner} ${y1}" fill="none" ${lineAttributes(n?.connector, stroke, edgeW)}/>`);
+      continue;
+    }
     parts.push(
       `<path d="M${left} ${bottom} A${rr} ${rr} 0 0 1 ${left + rr} ${top} H${right - rr} A${rr} ${rr} 0 0 1 ${right} ${bottom}" fill="none" ${lineAttributes(n?.connector, stroke, edgeW)}/>`,
     );
@@ -267,7 +281,7 @@ export async function buildSvg(input: SvgInput): Promise<{ svg: string; width: n
     const color = e.kind === 'reason' ? c.reasonLine : c.objectionLine;
     const style = byId.get(e.from)?.connector;
     const arrows = arrowAttributes(`ae${i}`, style, color, edgeW, 'none');
-    parts.push(`<path d="${edgePath(e.x1, e.y1, e.x2, e.y2, theme.lineStyle)}" fill="none" ${lineAttributes(style,color,edgeW)}${arrows}/>`);
+    parts.push(`<path d="${edgePath(e.x1, e.y1, e.x2, e.y2, theme.lineStyle, e.dir)}" fill="none" ${lineAttributes(style,color,edgeW)}${arrows}/>`);
   });
 
   // Words on the lines, on a patch of background so the line stops behind them

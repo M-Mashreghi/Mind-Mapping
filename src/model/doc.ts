@@ -11,7 +11,7 @@ export function newId(): string {
 }
 
 const NODE_FIELDS: (keyof MapNode)[] = [
-  'id', 'kind', 'parent', 'order', 'text', 'implicit', 'collapsed', 'x', 'y', 'dx', 'dy', 'connector', 'style', 'note', 'link', 'w', 'h', 'stance', 'evidence', 'questions', 'review', 'sharedClaim', 'tray', 'passage', 'excerpt', 'challengesInference', 'image',
+  'id', 'kind', 'parent', 'order', 'text', 'implicit', 'collapsed', 'x', 'y', 'dx', 'dy', 'connector', 'style', 'note', 'link', 'w', 'h', 'stance', 'evidence', 'questions', 'review', 'sharedClaim', 'tray', 'passage', 'excerpt', 'challengesInference', 'image', 'tags', 'strength',
 ];
 
 /**
@@ -234,6 +234,31 @@ export class MapDoc {
 
   setNote(id: string, note: string): void {
     if ((this.get(id)?.note ?? '') !== note) this.update(id, { note: note || undefined });
+  }
+
+  /** Set a box's tags: trimmed, without duplicates (ignoring case), in the order given. */
+  setTags(id: string, tags: string[]): void {
+    const seen = new Set<string>();
+    const clean = tags.map((t) => t.trim().replace(/^#/, '')).filter((t) => {
+      const k = t.toLocaleLowerCase();
+      if (!t || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    this.update(id, { tags: clean.length ? clean : undefined });
+  }
+
+  /** Every tag used in the map, most used first. */
+  allTags(): string[] {
+    const count = new Map<string, number>();
+    for (const n of this.all()) for (const t of n.tags ?? []) count.set(t, (count.get(t) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+  }
+
+  setStrength(ids: string[], strength: number | null): void {
+    this.transact(() => {
+      for (const id of ids) this.update(id, { strength: strength == null ? undefined : Math.min(5, Math.max(1, Math.round(strength))) });
+    });
   }
 
   setLink(id: string, link: string): void {
@@ -643,6 +668,8 @@ export class MapDoc {
       evidence: n.evidence, questions: n.questions, review: n.review, passage: n.passage, excerpt: n.excerpt,
       note: n.note,
       link: n.link,
+      tags: n.tags,
+      strength: n.strength,
       w: n.w,
       h: n.h,
       image: n.image,
@@ -671,7 +698,7 @@ export class MapDoc {
       this.put({
         id, kind: c.kind, parent, order: this.orderAfter(parent), text: c.text ?? '',
         implicit: c.implicit || undefined, collapsed: c.collapsed || undefined,
-        connector: c.connector, style: c.style, note: c.note, link: c.link, evidence:c.evidence, questions:c.questions, review:c.review, passage:c.passage, excerpt:c.excerpt,
+        connector: c.connector, style: c.style, note: c.note, link: c.link, tags: c.tags, strength: c.strength, evidence:c.evidence, questions:c.questions, review:c.review, passage:c.passage, excerpt:c.excerpt,
         ...((c.kind === 'sticky' || c.kind === 'claim') && c.w ? { w: c.w, h: c.h } : {}),
         ...(c.kind === 'claim' && c.image ? { image: c.image } : {}),
         ...(c.stance && (!parent || (isGroup(this.get(parent)) && this.get(parent)!.kind !== c.stance)) ? { stance: c.stance } : {}),
@@ -774,7 +801,7 @@ export class MapDoc {
   }
 }
 
-export interface ClipNode extends Pick<MapNode, 'connector'|'evidence'|'questions'|'review'|'passage'|'excerpt'> {
+export interface ClipNode extends Pick<MapNode, 'connector'|'evidence'|'questions'|'review'|'passage'|'excerpt'|'tags'|'strength'> {
   kind: MapNode['kind'];
   text: string;
   implicit?: boolean;

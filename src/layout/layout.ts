@@ -16,6 +16,8 @@ export interface Box {
   h: number;
   /** Number of nodes hidden under a collapsed claim. */
   hidden?: number;
+  /** A reason or objection laid out sideways: the side its bracket is drawn on. */
+  side?: 'left' | 'right';
 }
 
 export interface Edge {
@@ -28,6 +30,8 @@ export interface Edge {
   y1: number;
   x2: number;
   y2: number;
+  /** Runs across (the map grows sideways) instead of down. */
+  dir?: 'h';
 }
 
 export interface LayoutResult {
@@ -269,7 +273,8 @@ export function layoutMap(nodes: MapNode[], measure: Measure, density: 'compact'
 }
 
 /** Where the words on a line go: a quarter of the way up from the group, so neighbours don't collide. */
-export function labelPoint(x1: number, y1: number, x2: number, y2: number, style: 'curved' | 'straight' | 'elbow', t = 0.3): { x: number; y: number } {
+export function labelPoint(x1: number, y1: number, x2: number, y2: number, style: 'curved' | 'straight' | 'elbow', t = 0.3, dir?: 'h'): { x: number; y: number } {
+  if (dir === 'h') { const p = labelPoint(y1, x1, y2, x2, style, t); return { x: p.y, y: p.x }; }
   const my = (y1 + y2) / 2;
   if (style === 'straight') return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
   if (style === 'elbow') return { x: x1, y: y1 + (my - y1) * Math.min(1, t * 2) };
@@ -309,7 +314,7 @@ export function placeLineLabels(
     const text = lineLabel(g, theme);
     if (!text && e.from !== include) continue;
     const a = offset(e.from), z = offset(e.to);
-    const p = labelPoint(e.x1 + a.dx, e.y1 + a.dy, e.x2 + z.dx, e.y2 + z.dy, theme.lineStyle);
+    const p = labelPoint(e.x1 + a.dx, e.y1 + a.dy, e.x2 + z.dx, e.y2 + z.dy, theme.lineStyle, 0.3, e.dir);
     const list = byTarget.get(e.to) ?? [];
     list.push({ id: e.from, kind: e.kind, text, own: !!g.text.trim(), x: p.x, y: p.y, w: Math.max(width(text || 'Because', e.from), 40) + 8 });
     byTarget.set(e.to, list);

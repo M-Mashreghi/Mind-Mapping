@@ -1,3 +1,4 @@
+import { SAMPLE } from './model/templates';
 import { attachPicture } from './ui/pickImage';
 import { Editor } from './editor';
 import { Numbering, LineStyle, isClaim, isGroup, isTextNode } from './model/types';
@@ -37,6 +38,7 @@ const selectionHasChildren = (ed: Editor) =>
 const list: Command[] = [
   // File
   { id: 'file.new', label: 'New argument map', shortcut: 'Ctrl+N', run: (ed) => void ed.newMap() },
+  { id: 'file.template', label: 'New from template…', run: () => window.dispatchEvent(new CustomEvent('argmap:templates')) },
   { id: 'file.open', label: 'Open…', shortcut: 'Ctrl+O', run: (ed) => void ed.open() },
   { id: 'file.save', label: 'Save', shortcut: 'Ctrl+S', run: (ed) => void ed.save() },
   { id: 'file.saveAs', label: 'Save as…', shortcut: 'Ctrl+Shift+S', run: (ed) => void ed.save(true) },
@@ -48,10 +50,12 @@ const list: Command[] = [
     id: 'file.driveSave', label: 'Save to Google Drive', enabled: () => !!platform.drive,
     run: (ed) => void ed.saveToDrive(),
   },
+  { id: 'file.importOutline', label: 'Outline or mind map (text, Markdown, OPML, XMind, FreeMind)…', run: (ed) => void ed.importOutline() },
   { id: 'file.importMup', label: 'MindMup file (.mup)…', run: (ed) => void ed.importMindMupFile() },
   { id: 'file.exportPng', label: 'Image (PNG)', run: (ed) => void ed.exportAs('png') },
   { id: 'file.exportSvg', label: 'Vector image (SVG)', run: (ed) => void ed.exportAs('svg') },
   { id: 'file.exportPdf', label: 'PDF', run: (ed) => void ed.exportAs('pdf') },
+  { id: 'file.exportHtml', label: 'Web page anyone can open (HTML)', run: (ed) => void ed.exportAs('html') },
   { id: 'file.exportMd', label: 'Outline (Markdown)', run: (ed) => void ed.exportAs('md') },
   { id: 'file.exportTxt', label: 'Outline (plain text)', run: (ed) => void ed.exportAs('txt') },
   { id: 'file.exportNotes', label: 'Notes', run: (ed) => void ed.exportNotes(), enabled: (ed) => ed.doc.all().some((n) => !!n.note) },
@@ -108,8 +112,12 @@ const list: Command[] = [
     enabled: (ed) => ed.selection.some((id) => { const n = ed.doc.get(id); return n?.kind === 'claim' && !!(n.w || n.h); }) },
   { id: 'edit.resetPosition', label: 'Reset node position', run: (ed) => ed.resetPosition(), enabled: hasSelection },
   { id: 'edit.find', label: 'Find…', shortcut: 'Ctrl+F', run: (ed) => ed.openFind() },
+  {
+    id: 'edit.replace', label: 'Replace…', shortcut: 'Ctrl+H',
+    run: (ed) => { ed.openFind(); setTimeout(() => window.dispatchEvent(new CustomEvent('argmap:focus-replace')), 0); },
+  },
   { id: 'edit.note', label: 'Notes', shortcut: 'N', run: (ed) => ed.toggleNotes(true), enabled: hasSelection },
-  { id: 'edit.link', label: 'Link…', shortcut: 'Ctrl+K', run: (ed) => ed.editLink(), enabled: hasSelection },
+  { id: 'edit.link', label: 'Link…', shortcut: 'Ctrl+Shift+K', run: (ed) => ed.editLink(), enabled: hasSelection },
   { id: 'edit.copyStyle', label: 'Copy style', shortcut: 'Ctrl+Alt+C', run: (ed) => ed.copyStyle(), enabled: hasSelection },
   { id: 'edit.pasteStyle', label: 'Paste style', shortcut: 'Ctrl+Alt+V', run: (ed) => ed.pasteStyle(), enabled: hasSelection },
   { id: 'edit.resetStyle', label: 'Reset style', run: (ed) => ed.resetStyle(), enabled: hasSelection },
@@ -155,6 +163,7 @@ const list: Command[] = [
   { id: 'view.unfoldLevel', label: 'Unfold one level', shortcut: 'Shift+F', run: (ed) => ed.unfoldOneLevel() },
   { id: 'view.foldAll', label: 'Fold all', run: (ed) => ed.foldAll(true) },
   { id: 'view.unfoldAll', label: 'Unfold all', run: (ed) => ed.foldAll(false) },
+  { id: 'view.minimap', label: 'Map overview', shortcut: 'M', run: (ed) => ed.toggleMinimap(), checked: (ed) => ed.showMinimap },
   { id: 'view.grid', label: 'Show grid', run: (ed) => ed.toggleGrid(), checked: (ed) => ed.showGrid },
   {
     id: 'view.comfortable', label: 'Comfortable spacing',
@@ -173,12 +182,25 @@ const list: Command[] = [
     run: (ed) => ed.setTheme({ lineStyle: style }),
     checked: (ed) => ed.doc.theme.lineStyle === style,
   })),
+  ...(['down', 'right', 'both'] as const).map((d): Command => ({
+    id: `view.direction.${d}`,
+    label: { down: 'Top down', right: 'Left to right', both: 'Both sides (mind map)' }[d],
+    action: { down: 'Layout: top down', right: 'Layout: left to right', both: 'Layout: both sides (mind map)' }[d],
+    run: (ed) => ed.setTheme({ direction: d }),
+    checked: (ed) => ed.doc.theme.direction === d,
+  })),
   ...(['system', 'light', 'dark'] as const).map((a): Command => ({
     id: `view.appearance.${a}`,
     label: { system: 'Match system', light: 'Light', dark: 'Dark' }[a],
     run: (ed) => ed.setAppearance(a),
     checked: (ed) => ed.appearance === a,
   })),
+  ...[1, 2, 3, 4, 5].map((r): Command => ({
+    id: `edit.rate.${r}`, label: `Rate ${r} of 5 (${['weak', 'doubtful', 'unsure', 'likely', 'strong'][r - 1]})`, shortcut: `Alt+${r}`,
+    run: (ed) => ed.rate(r), enabled: primaryIsClaim, checked: (ed) => ed.doc.get(ed.primary)?.strength === r,
+  })),
+  { id: 'edit.rate.clear', label: 'Clear rating', run: (ed) => ed.rate(null), enabled: (ed) => !!ed.doc.get(ed.primary)?.strength },
+  { id: 'view.strength', label: 'Show argument strength', run: (ed) => ed.setTheme({ showStrength: !ed.doc.theme.showStrength }), checked: (ed) => ed.doc.theme.showStrength },
   { id: 'view.notes', label: 'Notes panel', shortcut: 'Shift+N', run: (ed) => ed.toggleNotes(), checked: (ed) => ed.notesOpen },
   { id: 'view.theme', label: 'Customize layout & style…', run: () => window.dispatchEvent(new CustomEvent('argmap:theme')) },
   { id: 'view.resetStyling', label: 'Reset all styling', run: (ed) => ed.resetAllStyling() },
@@ -190,7 +212,10 @@ const list: Command[] = [
   { id: 'view.fullscreen', label: 'Full screen', shortcut: 'F11', run: () => platform.toggleFullScreen() },
 
   // Help
+  { id: 'help.palette', label: 'Find a command…', shortcut: 'Ctrl+K', run: () => window.dispatchEvent(new CustomEvent('argmap:palette')) },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', shortcut: 'Ctrl+/', run: () => window.dispatchEvent(new CustomEvent('argmap:shortcuts')) },
+  { id: 'help.welcome', label: 'Getting started', run: () => window.dispatchEvent(new CustomEvent('argmap:welcome')) },
+  { id: 'file.sample', label: 'Open the sample map', run: (ed) => void ed.newFromTemplate(SAMPLE) },
   { id: 'help.about', label: 'About Argument Mapper', run: () => window.dispatchEvent(new CustomEvent('argmap:about')) },
   {
     id: 'help.source', label: 'Source code on GitHub',
@@ -209,7 +234,7 @@ list.push(
 );
 
 /** Commands a view-only guest may still use: they don't change the shared map. */
-const READ_ONLY_SAFE = /^(file\.(new|open|saveAs|export\w*|share|drive)|edit\.(copy|select\w*|clearSelection|find|note)|tool\.|view\.(?!fold|unfold|resetStyling|theme|labels|lines|comfortable)|help\.)/;
+const READ_ONLY_SAFE = /^(file\.(new|template|sample|open|saveAs|export\w*|share|drive)|edit\.(copy|select\w*|clearSelection|find|note)|tool\.|view\.(?!fold|unfold|resetStyling|theme|labels|lines|comfortable|direction|strength)|help\.)/;
 for (const c of list) {
   if (READ_ONLY_SAFE.test(c.id)) continue;
   const enabled = c.enabled;
@@ -230,9 +255,9 @@ export const menus: { label: string; items: MenuItem[] }[] = [
   {
     label: 'File',
     items: [
-      'file.new', 'file.open', { label: 'Open recent', items: [] }, '-', 'file.save', 'file.saveAs', '-', 'file.drive', 'file.driveSave', '-',
-      { label: 'Import', items: ['file.importMup'] },
-      { label: 'Export', items: ['file.exportPng', 'file.exportSvg', 'file.exportPdf', '-', 'file.exportMd', 'file.exportTxt', 'file.exportNotes'] },
+      'file.new', 'file.template', 'file.open', { label: 'Open recent', items: [] }, '-', 'file.save', 'file.saveAs', '-', 'file.drive', 'file.driveSave', '-',
+      { label: 'Import', items: ['file.importOutline', 'file.importMup'] },
+      { label: 'Export', items: ['file.exportPng', 'file.exportSvg', 'file.exportPdf', 'file.exportHtml', '-', 'file.exportMd', 'file.exportTxt', 'file.exportNotes'] },
       '-', 'file.share', '-', 'file.history', 'file.rename',
     ],
   },
@@ -242,7 +267,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
       'edit.undo', 'edit.redo', '-', 'edit.cut', 'edit.copy', 'edit.paste', 'edit.pasteRoot', '-', 'edit.text',
       { label: 'Select', items: ['edit.selectSubtree', 'edit.selectChildren', 'edit.selectSiblings', 'edit.selectAll', 'edit.clearSelection'] },
       { label: 'Node style', items: ['edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle'] },
-      'edit.note', 'edit.link', 'edit.find',
+      'edit.note', 'edit.link', 'edit.find', 'edit.replace',
       '-', 'edit.implicit', 'edit.toReason', 'edit.toObjection', 'edit.detach', 'edit.resetPosition', '-', 'edit.delete',
     ],
   },
@@ -250,8 +275,9 @@ export const menus: { label: string; items: MenuItem[] }[] = [
     label: 'View',
     items: [
       { label: 'Fold / unfold', items: ['view.fold', 'view.foldLevel', 'view.unfoldLevel', 'view.foldAll', 'view.unfoldAll'] },
-      'view.grid', 'view.comfortable', 'view.notes', 'view.comments',
+      'view.minimap', 'view.grid', 'view.comfortable', 'view.strength', 'view.notes', 'view.comments',
       { label: 'Labels', items: ['view.labels.none', 'view.labels.level', 'view.labels.hierarchical', 'view.labels.sequential'] },
+      { label: 'Layout', items: ['view.direction.down', 'view.direction.right', 'view.direction.both'] },
       { label: 'Lines', items: ['view.lines.curved', 'view.lines.straight', 'view.lines.elbow'] },
       { label: 'Appearance', items: ['view.appearance.system', 'view.appearance.light', 'view.appearance.dark'] },
       '-', 'view.zoomIn', 'view.zoomOut', 'view.fit', 'view.recenter', '-', 'view.present', 'view.fullscreen', '-', 'view.theme', 'view.resetStyling',
@@ -265,7 +291,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
       'text.bullets', 'text.numbers', { label: 'Alignment', items: ['text.align.left', 'text.align.center', 'text.align.right'] },
     ],
   },
-  { label: 'Help', items: ['help.shortcuts', 'help.about', 'help.source'] },
+  { label: 'Help', items: ['help.welcome', 'file.sample', '-', 'help.palette', 'help.shortcuts', 'help.about', 'help.source'] },
 ];
 
 /** The Actions menu of a box: adding first, then selecting, clipboard, style, structure. */
@@ -276,6 +302,7 @@ export const nodeContextMenu: MenuItem[] = [
   { label: 'Fold / unfold', items: ['view.fold', 'view.foldLevel', 'view.unfoldLevel', '-', 'view.foldAll', 'view.unfoldAll'] }, '-',
   'edit.cut', 'edit.copy', 'edit.paste', '-',
   'edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle', '-',
+  { label: 'Strength', items: ['edit.rate.5', 'edit.rate.4', 'edit.rate.3', 'edit.rate.2', 'edit.rate.1', '-', 'edit.rate.clear'] },
   'edit.lineLabel', 'edit.implicit', 'edit.toReason', 'edit.toObjection', 'edit.conclusion', '-',
   'edit.detach', 'edit.resetPosition', 'edit.resetSize', '-',
   'edit.delete',
@@ -310,7 +337,9 @@ export function commandForKey(e: KeyboardEvent): string | null {
     if (code === 'Digit8' && shift) return 'text.bullets';
     if (code === 'Digit7' && shift) return 'text.numbers';
     if (code === 'KeyF') return 'edit.find';
-    if (code === 'KeyK') return 'edit.link';
+    if (code === 'KeyK') return shift ? 'edit.link' : 'help.palette';
+    if (code === 'KeyP' && shift) return 'help.palette';
+    if (code === 'KeyH' && !shift) return 'edit.replace';
     if (code === 'KeyZ') return shift ? 'edit.redo' : 'edit.undo';
     if (code === 'KeyY') return 'edit.redo';
     if (code === 'KeyN') return 'file.new';
@@ -331,6 +360,8 @@ export function commandForKey(e: KeyboardEvent): string | null {
     if (code === 'KeyT') return 'edit.implicit';
     if (code === 'KeyF') return 'view.foldLevel';
     if (code === 'KeyN') return 'insert.sticky';
+    if (/^Digit[1-5]$/.test(code)) return `edit.rate.${code.slice(5)}`;
+    if (code === 'Digit0') return 'edit.rate.clear';
     return null;
   }
   if (mod) return null;
@@ -347,6 +378,7 @@ export function commandForKey(e: KeyboardEvent): string | null {
   if (code === 'KeyC' && shift) return 'view.comments';
   if (code === 'KeyV' && !shift) return 'tool.select';
   if (code === 'KeyH' && !shift) return 'tool.pan';
+  if (code === 'KeyM' && !shift) return 'view.minimap';
   if (code === 'KeyT') return shift ? 'text.smaller' : 'text.larger';
   return null;
 }

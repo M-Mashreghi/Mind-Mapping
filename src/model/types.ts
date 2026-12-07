@@ -74,6 +74,13 @@ export interface MapNode {
   note?: string;
   /** A web link opened from the node. */
   link?: string;
+  /** Short labels such as "needs source", used to filter the map. */
+  tags?: string[];
+  /**
+   * How strong you judge this box, from 1 (weak) to 5 (strong). On a premise it rates how
+   * acceptable it is; on a reason or objection group, how well it supports or attacks its claim.
+   */
+  strength?: number;
 }
 
 /** A free-form arrow between any two nodes, outside the argument structure. */
@@ -147,6 +154,10 @@ export interface Theme {
   density: 'compact' | 'comfortable';
   numbering: Numbering;
   lineStyle: LineStyle;
+  /** Which way the map grows: down, to the right, or reasons right and objections left. */
+  direction: 'down' | 'right' | 'both';
+  /** Show each claim's strength, worked out from the ratings of what supports and opposes it. */
+  showStrength: boolean;
   /** Write "Because" / "But" on lines that have no words of their own. */
   lineLabels: boolean;
   lineWidth: number;
@@ -169,6 +180,8 @@ export const DEFAULT_THEME: Theme = {
   density: 'compact',
   numbering: 'level',
   lineStyle: 'elbow',
+  direction: 'down',
+  showStrength: true,
   lineLabels: false,
   lineWidth: 1.5,
   font: 'system',
