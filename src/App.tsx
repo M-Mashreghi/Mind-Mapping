@@ -14,6 +14,7 @@ import { NotesPanel } from './ui/NotesPanel';
 import { FindBar } from './ui/FindBar';
 import { CommandPalette } from './ui/CommandPalette';
 import { Minimap } from './ui/Minimap';
+import { Welcome, shouldWelcome } from './ui/Welcome';
 import { ThemePanel } from './ui/ThemePanel';
 import { ShareDialog, RequestRow } from './ui/ShareDialog';
 import { DriveDialog } from './ui/DriveDialog';
@@ -52,7 +53,7 @@ function isTextField(el: EventTarget | null): boolean {
 export function App() {
   useSyncExternalStore(editor.subscribe, editor.getVersion);
   const [menu, setMenu] = useState<{ kind: 'node' | 'canvas'; x: number; y: number } | null>(null);
-  const [dialog, setDialog] = useState<'shortcuts' | 'about' | 'theme' | 'history' | 'share' | 'drive' | 'palette' | null>(editor.pendingJoin ? 'share' : null);
+  const [dialog, setDialog] = useState<'shortcuts' | 'about' | 'theme' | 'history' | 'share' | 'drive' | 'palette' | 'welcome' | null>(editor.pendingJoin ? 'share' : shouldWelcome(editor) ? 'welcome' : null);
   const [workspace,setWorkspace]=useState(false);
   const mobile = useIsMobile();
   const [sheet, setSheet] = useState<'menu' | 'style' | null>(null);
@@ -80,6 +81,8 @@ export function App() {
     const onHistory = () => setDialog('history');
     const onShare = () => setDialog('share');
     const onDrive = () => setDialog('drive');
+    const onWelcome = () => setDialog('welcome');
+    window.addEventListener('argmap:welcome', onWelcome);
     const onPalette = () => setDialog((d) => (d === 'palette' ? null : d ?? 'palette'));
     window.addEventListener('argmap:palette', onPalette);
     window.addEventListener('argmap:share', onShare);
@@ -91,6 +94,7 @@ export function App() {
     return () => {
       window.removeEventListener('argmap:theme', onTheme);
       window.removeEventListener('argmap:palette', onPalette);
+      window.removeEventListener('argmap:welcome', onWelcome);
       window.removeEventListener('argmap:share', onShare);
       window.removeEventListener('argmap:drive', onDrive);
       window.removeEventListener('argmap:history', onHistory);
@@ -350,6 +354,7 @@ export function App() {
         />
       ) : null}
       {dialog === 'shortcuts' ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === 'welcome' ? <Welcome editor={editor} touch={mobile} onClose={() => setDialog(null)} /> : null}
       {dialog === 'palette' ? <CommandPalette editor={editor} onClose={() => setDialog(null)} /> : null}
       {dialog === 'about' ? <AboutDialog onClose={() => setDialog(null)} /> : null}
       {dialog === 'theme' ? <ThemePanel editor={editor} onClose={() => setDialog(null)} /> : null}

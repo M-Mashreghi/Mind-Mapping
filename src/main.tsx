@@ -8,3 +8,8 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Installed from a web page (for example "Add to Home Screen" on iPhone): work offline too.
+if (location.protocol === 'https:' && 'serviceWorker' in navigator && !window.argmapDesktop && !('Capacitor' in window)) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

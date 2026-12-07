@@ -1,3 +1,4 @@
+import { SAMPLE } from './model/templates';
 import { attachPicture } from './ui/pickImage';
 import { Editor } from './editor';
 import { Numbering, LineStyle, isClaim, isGroup, isTextNode } from './model/types';
@@ -197,6 +198,8 @@ const list: Command[] = [
   // Help
   { id: 'help.palette', label: 'Find a command…', shortcut: 'Ctrl+K', run: () => window.dispatchEvent(new CustomEvent('argmap:palette')) },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', shortcut: 'Ctrl+/', run: () => window.dispatchEvent(new CustomEvent('argmap:shortcuts')) },
+  { id: 'help.welcome', label: 'Getting started', run: () => window.dispatchEvent(new CustomEvent('argmap:welcome')) },
+  { id: 'file.sample', label: 'Open the sample map', run: (ed) => void ed.newFromTemplate(SAMPLE) },
   { id: 'help.about', label: 'About Argument Mapper', run: () => window.dispatchEvent(new CustomEvent('argmap:about')) },
   {
     id: 'help.source', label: 'Source code on GitHub',
@@ -215,7 +218,7 @@ list.push(
 );
 
 /** Commands a view-only guest may still use: they don't change the shared map. */
-const READ_ONLY_SAFE = /^(file\.(new|open|saveAs|export\w*|share|drive)|edit\.(copy|select\w*|clearSelection|find|note)|tool\.|view\.(?!fold|unfold|resetStyling|theme|labels|lines|comfortable)|help\.)/;
+const READ_ONLY_SAFE = /^(file\.(new|sample|open|saveAs|export\w*|share|drive)|edit\.(copy|select\w*|clearSelection|find|note)|tool\.|view\.(?!fold|unfold|resetStyling|theme|labels|lines|comfortable)|help\.)/;
 for (const c of list) {
   if (READ_ONLY_SAFE.test(c.id)) continue;
   const enabled = c.enabled;
@@ -271,7 +274,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
       'text.bullets', 'text.numbers', { label: 'Alignment', items: ['text.align.left', 'text.align.center', 'text.align.right'] },
     ],
   },
-  { label: 'Help', items: ['help.palette', 'help.shortcuts', 'help.about', 'help.source'] },
+  { label: 'Help', items: ['help.welcome', 'file.sample', '-', 'help.palette', 'help.shortcuts', 'help.about', 'help.source'] },
 ];
 
 /** The Actions menu of a box: adding first, then selecting, clipboard, style, structure. */

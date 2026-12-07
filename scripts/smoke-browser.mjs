@@ -53,6 +53,10 @@ try {
   const add = 'document.querySelector(\'button[aria-label="Add to map"]\')';
   console.log('Waiting for Add');
   await until(() => evaluate('!!' + add));
+  // A fresh browser profile is greeted with the first-run card: close it.
+  await until(() => evaluate('!!document.querySelector(".welcome")'));
+  await evaluate('document.querySelector(\'.welcome button[aria-label="Close"]\').click()');
+  await until(() => evaluate('!document.querySelector(".welcome")'));
   await evaluate('window.argmapEditor.finishEditing(null)');
   await until(() => evaluate('(' + add + '.focus(), document.activeElement === ' + add + ')'));
 

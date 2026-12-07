@@ -1,3 +1,4 @@
+import { MapSpec, buildMap } from './model/templates';
 import { ClipNode, MapDoc, newMapFile } from './model/doc';
 import { MapFile, MapNode, NodeStyle, Snapshot, Theme, FontSize, isClaim, isGroup, isTextNode, STICKY } from './model/types';
 import { importMindMup } from './model/mindmup';
@@ -330,6 +331,16 @@ export class Editor {
     const file = newMapFile();
     this.loadFile(file);
     this.select([file.nodes[0].id]);
+  }
+
+  /** Start a new map from a template or the sample map. */
+  async newFromTemplate(spec: MapSpec): Promise<void> {
+    if (!(await this.confirmDiscard())) return;
+    this.clearDraft();
+    const file = buildMap(spec);
+    this.loadFile(file);
+    const root = file.nodes.find((n) => n.kind === 'claim' && !n.parent);
+    if (root) this.select([root.id]);
   }
 
   async open(): Promise<void> {

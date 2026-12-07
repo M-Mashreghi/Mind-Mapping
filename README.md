@@ -75,6 +75,16 @@ first share or join a map, allow **Local Network** access so others can be found
 
 `.amap` files open in the app when you double-click them after installing.
 
+### On iPhone and iPad (no App Store needed)
+
+Open **https://m-mashreghi.github.io/Mind-Mapping/** in Safari, tap **Share** and choose
+**Add to Home Screen**. The app then opens full screen from its own icon and works offline
+after the first visit. Your map is kept on the device as you work. **Save** opens the share
+sheet, where **Save to Files** keeps an `.amap` file; **Open** picks one from Files. It can
+join a map someone shares from the desktop app on the same Wi-Fi: scan the QR code in their
+**Share** window with the Camera app. Hosting a map and Google Drive need the desktop app.
+The same address works as an installable web app on Android and desktop browsers too.
+
 ### On Android
 
 The Android app is the same editor. Pan with one finger, pinch with two to zoom, double-tap

@@ -3242,3 +3242,21 @@ img.emoji {
 .palette-path { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
 .palette kbd { font: inherit; font-size: 11.5px; color: var(--ink-2); background: var(--surface-2); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
 .palette-empty { color: var(--ink-2); cursor: default; }
+
+/* QR code in the share dialog */
+.share-qr { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; }
+.share-qr .qr-code { flex: none; border-radius: 8px; border: 1px solid var(--line); }
+.share-qr p { margin: 0; font-size: 13px; }
+
+/* first-run welcome */
+.dialog.welcome { width: min(520px, 100%); padding: 20px 22px 18px; box-sizing: border-box; }
+.welcome-head { display: flex; align-items: center; gap: 10px; }
+.welcome-head h2 { flex: 1; margin: 0; font-size: 18px; }
+.welcome > p { margin: 10px 0 6px; }
+.welcome-tips { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 8px; }
+.welcome-tips li { font-size: 13.5px; line-height: 1.45; }
+.welcome-tips strong { display: block; }
+.welcome-tips span { color: var(--ink-2); }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.welcome-actions button:not(.link-button) { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.welcome-actions button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
