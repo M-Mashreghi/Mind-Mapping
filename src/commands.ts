@@ -108,8 +108,12 @@ const list: Command[] = [
     enabled: (ed) => ed.selection.some((id) => { const n = ed.doc.get(id); return n?.kind === 'claim' && !!(n.w || n.h); }) },
   { id: 'edit.resetPosition', label: 'Reset node position', run: (ed) => ed.resetPosition(), enabled: hasSelection },
   { id: 'edit.find', label: 'Find…', shortcut: 'Ctrl+F', run: (ed) => ed.openFind() },
+  {
+    id: 'edit.replace', label: 'Replace…', shortcut: 'Ctrl+H',
+    run: (ed) => { ed.openFind(); setTimeout(() => window.dispatchEvent(new CustomEvent('argmap:focus-replace')), 0); },
+  },
   { id: 'edit.note', label: 'Notes', shortcut: 'N', run: (ed) => ed.toggleNotes(true), enabled: hasSelection },
-  { id: 'edit.link', label: 'Link…', shortcut: 'Ctrl+K', run: (ed) => ed.editLink(), enabled: hasSelection },
+  { id: 'edit.link', label: 'Link…', shortcut: 'Ctrl+Shift+K', run: (ed) => ed.editLink(), enabled: hasSelection },
   { id: 'edit.copyStyle', label: 'Copy style', shortcut: 'Ctrl+Alt+C', run: (ed) => ed.copyStyle(), enabled: hasSelection },
   { id: 'edit.pasteStyle', label: 'Paste style', shortcut: 'Ctrl+Alt+V', run: (ed) => ed.pasteStyle(), enabled: hasSelection },
   { id: 'edit.resetStyle', label: 'Reset style', run: (ed) => ed.resetStyle(), enabled: hasSelection },
@@ -155,6 +159,7 @@ const list: Command[] = [
   { id: 'view.unfoldLevel', label: 'Unfold one level', shortcut: 'Shift+F', run: (ed) => ed.unfoldOneLevel() },
   { id: 'view.foldAll', label: 'Fold all', run: (ed) => ed.foldAll(true) },
   { id: 'view.unfoldAll', label: 'Unfold all', run: (ed) => ed.foldAll(false) },
+  { id: 'view.minimap', label: 'Map overview', shortcut: 'M', run: (ed) => ed.toggleMinimap(), checked: (ed) => ed.showMinimap },
   { id: 'view.grid', label: 'Show grid', run: (ed) => ed.toggleGrid(), checked: (ed) => ed.showGrid },
   {
     id: 'view.comfortable', label: 'Comfortable spacing',
@@ -190,6 +195,7 @@ const list: Command[] = [
   { id: 'view.fullscreen', label: 'Full screen', shortcut: 'F11', run: () => platform.toggleFullScreen() },
 
   // Help
+  { id: 'help.palette', label: 'Find a command…', shortcut: 'Ctrl+K', run: () => window.dispatchEvent(new CustomEvent('argmap:palette')) },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', shortcut: 'Ctrl+/', run: () => window.dispatchEvent(new CustomEvent('argmap:shortcuts')) },
   { id: 'help.about', label: 'About Argument Mapper', run: () => window.dispatchEvent(new CustomEvent('argmap:about')) },
   {
@@ -242,7 +248,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
       'edit.undo', 'edit.redo', '-', 'edit.cut', 'edit.copy', 'edit.paste', 'edit.pasteRoot', '-', 'edit.text',
       { label: 'Select', items: ['edit.selectSubtree', 'edit.selectChildren', 'edit.selectSiblings', 'edit.selectAll', 'edit.clearSelection'] },
       { label: 'Node style', items: ['edit.copyStyle', 'edit.pasteStyle', 'edit.resetStyle'] },
-      'edit.note', 'edit.link', 'edit.find',
+      'edit.note', 'edit.link', 'edit.find', 'edit.replace',
       '-', 'edit.implicit', 'edit.toReason', 'edit.toObjection', 'edit.detach', 'edit.resetPosition', '-', 'edit.delete',
     ],
   },
@@ -250,7 +256,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
     label: 'View',
     items: [
       { label: 'Fold / unfold', items: ['view.fold', 'view.foldLevel', 'view.unfoldLevel', 'view.foldAll', 'view.unfoldAll'] },
-      'view.grid', 'view.comfortable', 'view.notes', 'view.comments',
+      'view.minimap', 'view.grid', 'view.comfortable', 'view.notes', 'view.comments',
       { label: 'Labels', items: ['view.labels.none', 'view.labels.level', 'view.labels.hierarchical', 'view.labels.sequential'] },
       { label: 'Lines', items: ['view.lines.curved', 'view.lines.straight', 'view.lines.elbow'] },
       { label: 'Appearance', items: ['view.appearance.system', 'view.appearance.light', 'view.appearance.dark'] },
@@ -265,7 +271,7 @@ export const menus: { label: string; items: MenuItem[] }[] = [
       'text.bullets', 'text.numbers', { label: 'Alignment', items: ['text.align.left', 'text.align.center', 'text.align.right'] },
     ],
   },
-  { label: 'Help', items: ['help.shortcuts', 'help.about', 'help.source'] },
+  { label: 'Help', items: ['help.palette', 'help.shortcuts', 'help.about', 'help.source'] },
 ];
 
 /** The Actions menu of a box: adding first, then selecting, clipboard, style, structure. */
@@ -310,7 +316,9 @@ export function commandForKey(e: KeyboardEvent): string | null {
     if (code === 'Digit8' && shift) return 'text.bullets';
     if (code === 'Digit7' && shift) return 'text.numbers';
     if (code === 'KeyF') return 'edit.find';
-    if (code === 'KeyK') return 'edit.link';
+    if (code === 'KeyK') return shift ? 'edit.link' : 'help.palette';
+    if (code === 'KeyP' && shift) return 'help.palette';
+    if (code === 'KeyH' && !shift) return 'edit.replace';
     if (code === 'KeyZ') return shift ? 'edit.redo' : 'edit.undo';
     if (code === 'KeyY') return 'edit.redo';
     if (code === 'KeyN') return 'file.new';
@@ -347,6 +355,7 @@ export function commandForKey(e: KeyboardEvent): string | null {
   if (code === 'KeyC' && shift) return 'view.comments';
   if (code === 'KeyV' && !shift) return 'tool.select';
   if (code === 'KeyH' && !shift) return 'tool.pan';
+  if (code === 'KeyM' && !shift) return 'view.minimap';
   if (code === 'KeyT') return shift ? 'text.smaller' : 'text.larger';
   return null;
 }

@@ -172,7 +172,7 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
       <span className="tb-sep" />
       {sticky ? null : (
         <>
-          <button className={node.link ? 'on' : ''} title="Link (Ctrl+K)" aria-label="Link" onClick={() => editor.editLink()}><LinkIcon /></button>
+          <button className={node.link ? 'on' : ''} title="Link (Ctrl+Shift+K)" aria-label="Link" onClick={() => editor.editLink()}><LinkIcon /></button>
           <button className={node.note ? 'on' : ''} title="Notes (N)" aria-label="Notes" onClick={() => editor.toggleNotes(true)}><NoteIcon /></button>
           <div className="tb-item">
             <button title="React" aria-label="React" aria-expanded={pop === 'react'} onClick={() => toggle('react')}><Emoji e="😊" size={16} /></button>

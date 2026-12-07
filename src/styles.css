@@ -914,7 +914,7 @@ kbd {
   top: 12px;
   right: 16px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 4px;
   padding: 4px;
   background: var(--surface);
@@ -3190,3 +3190,55 @@ img.emoji {
   border: 1px solid var(--line);
   background-image: radial-gradient(circle, var(--grid) 1.2px, transparent 1.3px);
 }
+
+/* find and replace */
+.find-row { display: flex; align-items: center; gap: 4px; }
+.find-bar button.find-toggle { width: 22px; font-size: 11px; color: var(--ink-2); }
+.find-toggle-space { width: 22px; flex: none; }
+.find-bar button.find-text-btn { width: auto; padding: 0 8px; font: inherit; font-size: 12px; }
+.find-bar button:disabled { opacity: .45; cursor: default; }
+
+/* alignment guides while dragging */
+.snap-guides { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.snap-guides line { stroke: #ff3d8b; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+
+/* map overview */
+.minimap {
+  position: absolute; right: 16px; bottom: 64px; z-index: 7;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg);
+  overflow: hidden; backdrop-filter: blur(4px);
+}
+.minimap svg { display: block; cursor: pointer; touch-action: none; }
+.minimap rect { fill: var(--ink-2); opacity: .45; }
+.minimap rect.mm-claim { fill: var(--ink-2); }
+.minimap rect.mm-reason { fill: #2e9d5b; opacity: .25; }
+.minimap rect.mm-objection { fill: #d64545; opacity: .25; }
+.minimap rect.mm-sticky { fill: #e8b923; opacity: .7; }
+.minimap rect.mm-match { fill: #ff9800; opacity: .9; }
+.minimap rect.mm-selected { fill: var(--brand); opacity: .95; }
+.minimap rect.mm-view { fill: var(--brand-soft); opacity: 1; stroke: var(--brand); stroke-width: 1.5; }
+.minimap-close {
+  position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: 0; border-radius: 5px;
+  background: none; color: var(--ink-2); cursor: pointer; opacity: 0; transition: opacity .15s;
+}
+.minimap:hover .minimap-close { opacity: 1; }
+.minimap-close:hover { background: var(--surface-2); }
+.app.presenting .minimap { display: none; }
+
+/* command palette */
+.palette-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.18); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
+.palette {
+  width: min(560px, calc(100vw - 32px)); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.palette input { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); padding: 14px 16px; font: inherit; font-size: 15px; background: none; color: inherit; outline: none; }
+.palette ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
+.palette li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; cursor: pointer; font-size: 13.5px; }
+.palette li.active { background: var(--brand-soft); }
+.palette li.disabled { opacity: .45; cursor: default; }
+.palette-check { width: 14px; color: var(--brand); flex: none; }
+.palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-path { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.palette kbd { font: inherit; font-size: 11.5px; color: var(--ink-2); background: var(--surface-2); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.palette-empty { color: var(--ink-2); cursor: default; }

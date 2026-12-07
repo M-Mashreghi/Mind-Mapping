@@ -78,6 +78,10 @@ export class Editor {
   view: View = { zoom: 1, x: 0, y: 0 };
   viewport = { w: 1000, h: 700 };
   showGrid = true;
+  /** The small overview of the whole map in the corner. */
+  showMinimap = (() => {
+    try { return localStorage.getItem('argument-mapper:minimap') !== 'off'; } catch { return true; }
+  })();
   /** Id of the selected free-form connection, if any. */
   selectedConnection: string | null = null;
   notesOpen = false;
@@ -1206,6 +1210,16 @@ export class Editor {
     if (nx !== x || ny !== y) this.setView({ x: nx, y: ny });
   }
 
+  toggleMinimap(show = !this.showMinimap): void {
+    this.showMinimap = show;
+    try {
+      localStorage.setItem('argument-mapper:minimap', show ? 'on' : 'off');
+    } catch {
+      /* ignore */
+    }
+    this.emit();
+  }
+
   toggleGrid(): void {
     this.showGrid = !this.showGrid;
     this.emit();
@@ -1419,6 +1433,39 @@ export class Editor {
     this.find = { query, matches, index: 0 };
     if (jump && matches.length) this.revealMatch(0);
     else this.emit();
+  }
+
+  /** Replace the current match's text (box text only, not notes), then move to the next match. */
+  replaceCurrent(replacement: string): void {
+    if (!this.find || !this.find.matches.length) return;
+    if (this.readOnly) return this.flashReadOnly();
+    const id = this.find.matches[this.find.index];
+    const n = this.doc.get(id);
+    const next = n ? replaceAll(n.text, this.find.query.trim(), replacement) : null;
+    if (!n || next === null || next === n.text) { this.findStep(1); return; }
+    this.doc.setText(id, next);
+    const index = this.find.index;
+    this.runFind(this.find.query, false);
+    if (this.find.matches.length) this.revealMatch(Math.min(index, this.find.matches.length - 1));
+    else this.emit();
+  }
+
+  /** Replace the search text in every box. Returns how many boxes changed. */
+  replaceEverywhere(replacement: string): number {
+    if (!this.find) return 0;
+    if (this.readOnly) { this.flashReadOnly(); return 0; }
+    const q = this.find.query.trim();
+    let changed = 0;
+    this.doc.transact(() => {
+      for (const n of this.doc.all()) {
+        if (!isTextNode(n)) continue;
+        const next = replaceAll(n.text, q, replacement);
+        if (next !== null && next !== n.text) { this.doc.setText(n.id, next); changed++; }
+      }
+    });
+    this.runFind(this.find.query, false);
+    this.flash(changed ? `Replaced in ${changed} ${changed === 1 ? 'box' : 'boxes'}.` : 'Nothing to replace in box text.');
+    return changed;
   }
 
   findStep(dir: 1 | -1): void {
@@ -1817,4 +1864,16 @@ export class Editor {
     this.showComments = !this.showComments;
     this.emit();
   }
+}
+
+/** Replace every occurrence of `query` in `text`, ignoring case. Null when the query is empty. */
+export function replaceAll(text: string, query: string, replacement: string): string | null {
+  if (!query) return null;
+  const hay = text.toLocaleLowerCase(), needle = query.toLocaleLowerCase();
+  let out = '', from = 0;
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, from)) {
+    out += text.slice(from, i) + replacement;
+    from = i + needle.length;
+  }
+  return out + text.slice(from);
 }

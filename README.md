@@ -197,16 +197,19 @@ back.
 | Edit text | Space, F2, double-click or just start typing |
 | Toggle implicit claim | Alt+T |
 | Sticky note / connection | Alt+N / Alt+Click |
-| Note / notes panel / link | N / Shift+N / Ctrl+K |
+| Note / notes panel / link | N / Shift+N / Ctrl+Shift+K |
 | Bold / italic / underline / strike | Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+Shift+X |
 | Larger / smaller text | T / Shift+T |
 | Copy / paste style | Ctrl+Alt+C / Ctrl+Alt+V |
-| Find | Ctrl+F |
+| Find a command or a box | Ctrl+K |
+| Find / replace | Ctrl+F / Ctrl+H |
+| Map overview in the corner | M |
 | Detach from parent | D |
 | Fold / fold one level / unfold one level | F / Alt+F / Shift+F |
 | Zoom in / out / fit / recenter | Ctrl++ / Ctrl+- / Ctrl+1 / Ctrl+0 |
 | Present (one claim at a time; ← → or Space to move, Esc to end) | F5 |
 | Move selection | Arrow keys |
+| Place a dragged box without lining it up | Hold Alt while dragging |
 
 The full list is under **Help → Keyboard shortcuts** (Ctrl+/).
 

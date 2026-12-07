@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
 import { hitTest, placeLineLabels, Box, Edge } from '../layout/layout';
+import { Guide, snapMove } from '../layout/snap';
 
 let labelCtx: CanvasRenderingContext2D | null | undefined;
 /** Width of the words on a line, in the label's own font. */
@@ -37,6 +38,8 @@ interface DragState {
   /** Dropping on the left or right edge of a premise puts the boxes beside it as co-premises. */
   side?: 'before' | 'after';
   detachHint?: boolean;
+  /** Alignment guides shown while the boxes snap into line with others. */
+  guides?: Guide[];
   /** Touch: a tap on the box that was already selected starts typing in it. */
   tapEdit?: string;
 }
@@ -325,6 +328,18 @@ export function Canvas({ editor, onContextMenu }: Props) {
     d.side = beside?.side;
     if (beside) d.target = beside.id;
     d.detachHint = !hit && !beside && !e.shiftKey && d.ids.some(id => { const n = doc.get(id); return n?.kind === 'claim' && n.parent; });
+    d.guides = undefined;
+    // Line the boxes up with their neighbours; hold Alt to place them freely.
+    if (!d.target && !e.altKey) {
+      const own = d.ids.map((id) => layout.boxes.get(id)).filter((b): b is Box => !!b);
+      if (own.length) {
+        const x = Math.min(...own.map((b) => b.x)), y = Math.min(...own.map((b) => b.y));
+        const lead = { x, y, w: Math.max(...own.map((b) => b.x + b.w)) - x, h: Math.max(...own.map((b) => b.y + b.h)) - y };
+        const others = [...layout.boxes.values()].filter((b) => !d.moving.has(b.id) && (b.kind === 'claim' || b.kind === 'sticky'));
+        const snap = snapMove(lead, others, d.dx, d.dy, 6 / view.zoom);
+        d.dx = snap.dx; d.dy = snap.dy; d.guides = snap.guides.length ? snap.guides : undefined;
+      }
+    }
     setDrag({ ...d });
   };
 
@@ -371,7 +386,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const beside = editor.besideTarget(d.ids, mapPoint.x, mapPoint.y, d.moving);
     if (beside) { editor.placeBeside(d.ids, beside.id, beside.side); return; }
     const target = hit && d.ids.some(id => doc.canMove(id, hit.id)) ? hit.id : null;
-    editor.drop(d.ids, target, (e.clientX - d.startX) / view.zoom, (e.clientY - d.startY) / view.zoom, !hit && !e.shiftKey);
+    const snapped = !target && d.guides;
+    editor.drop(d.ids, target, snapped ? d.dx : (e.clientX - d.startX) / view.zoom, snapped ? d.dy : (e.clientY - d.startY) / view.zoom, !hit && !e.shiftKey);
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
@@ -492,6 +508,13 @@ export function Canvas({ editor, onContextMenu }: Props) {
             <EdgePath key={`hit-${edge.from}`} hit edge={edge} lineStyle={theme.lineStyle} from={offsetFor(edge.from)} to={offsetFor(edge.to)} />
           ))}
         </svg>
+        {drag?.active && drag.guides && (
+          <svg className="snap-guides" width="1" height="1" overflow="visible" aria-hidden="true">
+            {drag.guides.map((g, i) => g.axis === 'x'
+              ? <line key={i} x1={g.at} x2={g.at} y1={g.from - 12} y2={g.to + 12} />
+              : <line key={i} x1={g.from - 12} x2={g.to + 12} y1={g.at} y2={g.at} />)}
+          </svg>
+        )}
         {drag?.active && drag.detachHint && (() => {
           const b = layout.boxes.get(drag.ids[0]);
           return b && <span className="idea-drop-preview detach-hint" style={{left:b.x+drag.dx,top:b.y+drag.dy-28}}>Unlink premise · Shift to keep linked</span>;
