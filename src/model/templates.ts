@@ -6,8 +6,8 @@ export interface ClaimSpec {
   text: string;
   note?: string;
   implicit?: boolean;
-  reasons?: (ClaimSpec | ClaimSpec[] | string)[];
-  objections?: (ClaimSpec | ClaimSpec[] | string)[];
+  reasons?: (ClaimSpec | (ClaimSpec | string)[] | string)[];
+  objections?: (ClaimSpec | (ClaimSpec | string)[] | string)[];
 }
 
 export interface MapSpec {
