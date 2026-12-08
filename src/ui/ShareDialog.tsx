@@ -88,7 +88,7 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
               <p className="muted">
                 Give the edit link to people who should change the map with you, and the view-only link to people who should only look.
                 They open it in any browser on the same network, scan the code with a phone, or type the address in the app under <b>Join</b>.
-                Nobody gets in until you say so, and everyone who joins can save a copy to their own device.
+                Under each link, choose whether everyone gets in at once or you are asked about each person. Everyone who joins can save a copy to their own device.
               </p>
               <div className="share-links">
                 <ShareLink
@@ -97,6 +97,8 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
                   base={editLinks[0]}
                   copied={copied === 'edit'}
                   onCopy={() => copy(`${editLinks[0]}/?join`, 'edit')}
+                  auto={hs?.autoAdmit?.edit}
+                  onAuto={h ? (on) => void h.setAutoAdmit('edit', on) : undefined}
                 />
                 <ShareLink
                   title="View only"
@@ -104,6 +106,8 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
                   base={viewLinks[0]}
                   copied={copied === 'view'}
                   onCopy={() => copy(`${viewLinks[0]}/?join`, 'view')}
+                  auto={hs?.autoAdmit?.view}
+                  onAuto={h ? (on) => void h.setAutoAdmit('view', on) : undefined}
                 />
               </div>
               {addrs.length > 1 ? (
@@ -357,7 +361,12 @@ function InviteRow({ editor, person: p, invited }: { editor: Editor; person: imp
 }
 
 /** One of the host's two addresses: the link to copy and a QR code for phones. */
-function ShareLink({ title, hint, base, copied, onCopy }: { title: string; hint: string; base: string; copied: boolean; onCopy: () => void }) {
+function ShareLink({ title, hint, base, copied, onCopy, auto, onAuto }: {
+  title: string; hint: string; base: string; copied: boolean; onCopy: () => void;
+  /** Whether people with this link get in without asking. */
+  auto?: boolean;
+  onAuto?: (on: boolean) => void;
+}) {
   return (
     <div className="share-link-card">
       <h4>{title}</h4>
@@ -367,6 +376,14 @@ function ShareLink({ title, hint, base, copied, onCopy }: { title: string; hint:
         <button onClick={onCopy}>{copied ? 'Copied' : 'Copy link'}</button>
       </div>
       <QrCode text={`${base}/?join`} size={140} label={`QR code to join this map: ${title.toLowerCase()}`} />
+      {onAuto ? (
+        <div className="share-want small share-auto" role="radiogroup" aria-label={`Who gets in with the ${title.toLowerCase()} link`}>
+          <button type="button" role="radio" aria-checked={!auto} className={!auto ? 'on' : ''} onClick={() => onAuto(false)}
+            title="You are asked about each person before they get in">Ask me each time</button>
+          <button type="button" role="radio" aria-checked={!!auto} className={auto ? 'on' : ''} onClick={() => onAuto(true)}
+            title="Anyone with this link gets in at once. People you remove still have to ask.">Let everyone in</button>
+        </div>
+      ) : null}
     </div>
   );
 }

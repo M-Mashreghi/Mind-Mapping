@@ -40,7 +40,7 @@ contextBridge.exposeInMainWorld('argmapDesktop', {
   hostStatus: () => ipcRenderer.invoke('collab:status'),
   discoverHosts: () => ipcRenderer.invoke('collab:discover'),
   hostAction: (method: string, ...args: unknown[]) => {
-    const allowed = ['approve', 'deny', 'setRole', 'remove', 'forget'];
+    const allowed = ['approve', 'deny', 'setRole', 'remove', 'forget', 'setAutoAdmit'];
     if (!allowed.includes(method)) return Promise.reject(new Error('Unknown sharing call'));
     return ipcRenderer.invoke(`collab:${method}`, ...args);
   },

@@ -96,6 +96,8 @@ export interface HostState {
   guests: Guest[];
   invited: Array<{ deviceId: string; name: string; role: Role }>;
   trusted: Array<{ deviceId: string; name: string; role: Role; since: string }>;
+  /** For each address, whether people get in without the host being asked. */
+  autoAdmit: { edit: boolean; view: boolean };
 }
 
 /** What the host can do about the people asking to join or already in. */
@@ -105,6 +107,8 @@ export interface HostControls {
   setRole(guestId: string, role: Role): Promise<void>;
   remove(guestId: string): Promise<void>;
   forget(deviceId: string): Promise<void>;
+  /** For one address: let everyone in at once, or ask the host each time. */
+  setAutoAdmit(kind: Role, on: boolean): Promise<void>;
   onState(handler: (s: HostState) => void): void;
 }
 
@@ -275,6 +279,7 @@ function desktopPlatform(bridge: DesktopBridge): Platform {
       setRole: (id, role) => bridge.hostAction('setRole', id, role),
       remove: (id) => bridge.hostAction('remove', id),
       forget: (deviceId) => bridge.hostAction('forget', deviceId),
+      setAutoAdmit: (kind, on) => bridge.hostAction('setAutoAdmit', kind, on),
       onState: (h) => bridge.onHostState(h),
     },
     firewall:

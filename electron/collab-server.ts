@@ -99,6 +99,14 @@ export interface HostState {
   /** People the host invited who haven't come in yet. */
   invited: Array<{ deviceId: string; name: string; role: Role }>;
   trusted: Array<Omit<TrustedPerson, 'keyHash'>>;
+  /** For each address, whether people get in without the host being asked. */
+  autoAdmit: AutoAdmit;
+}
+
+/** Per address: let everyone in at once (true), or ask the host each time (false). */
+export interface AutoAdmit {
+  edit: boolean;
+  view: boolean;
 }
 
 export type JoinAnswer =
@@ -171,6 +179,10 @@ export class CollabServer extends EventEmitter {
   private tickets = new Map<string, Ticket>();
   private pending = new Map<string, Pending>();
   private trusted: TrustedPerson[] = [];
+  /** Default: the host is asked about everyone, on both addresses. */
+  private autoAdmit: AutoAdmit = { edit: false, view: false };
+  /** Devices the host removed: they must ask again, even where everyone else gets in at once. */
+  private removed = new Set<string>();
   private invites = new Map<string, { token: string; deviceId: string; name: string; role: Role }>();
   title = '';
   private trust: TrustStore = memoryTrust();
@@ -226,6 +238,7 @@ export class CollabServer extends EventEmitter {
       invited: [...this.invites.values()]
         .filter((i) => ![...this.tickets.values()].some((t) => t.deviceId === i.deviceId && online.has(t.id)))
         .map(({ deviceId, name, role }) => ({ deviceId, name, role })),
+      autoAdmit: { ...this.autoAdmit },
     };
   }
 
@@ -287,6 +300,7 @@ export class CollabServer extends EventEmitter {
 
     const inv = this.invites.get(deviceId);
     if (inv && body.invite && inv.token === body.invite) {
+      this.removed.delete(deviceId);
       // Invited: in at once, never with more than the host offered.
       const role: Role = inv.role === 'edit' && want === 'edit' ? 'edit' : 'view';
       const t = this.issue(deviceId, name, color, role, false, viewOnly);
@@ -300,6 +314,14 @@ export class CollabServer extends EventEmitter {
         trusted.name = name;
         void this.trust.save(this.trusted);
       }
+      const t = this.issue(deviceId, name, color, want, false, viewOnly);
+      this.changed();
+      return { status: 'approved', ticket: t.token, role: t.role, color: t.color };
+    }
+
+    // The host lets everyone in through this address without being asked.
+    if (this.autoAdmit[viewOnly ? 'view' : 'edit'] && !this.removed.has(deviceId)) {
+      for (const p of this.pending.values()) if (p.deviceId === deviceId && !p.answer) this.settle(p, { status: 'cancelled' });
       const t = this.issue(deviceId, name, color, want, false, viewOnly);
       this.changed();
       return { status: 'approved', ticket: t.token, role: t.role, color: t.color };
@@ -364,8 +386,24 @@ export class CollabServer extends EventEmitter {
       this.trusted.push({ deviceId: p.deviceId, name: p.name, role, keyHash: p.keyHash, since: new Date().toISOString() });
       await this.trust.save(this.trusted);
     }
+    this.removed.delete(p.deviceId);
     const t = this.issue(p.deviceId, p.name, p.color, role, false, p.viewLink);
     this.settle(p, { status: 'approved', ticket: t.token, role: t.role, color: t.color });
+  }
+
+  /**
+   * Choose, for one address, whether everyone gets in at once or the host is asked each time.
+   * Turning it on lets in whoever is already waiting at that address.
+   */
+  async setAutoAdmit(kind: Role, on: boolean): Promise<void> {
+    if (this.autoAdmit[kind] === on) return;
+    this.autoAdmit[kind] = on;
+    if (on) {
+      for (const p of [...this.pending.values()]) {
+        if (!p.answer && (kind === 'view') === p.viewLink && !this.removed.has(p.deviceId)) await this.approve(p.id, p.want);
+      }
+    }
+    this.changed();
   }
 
   deny(id: string): void {
@@ -412,6 +450,7 @@ export class CollabServer extends EventEmitter {
     this.control(t, { type: 'removed' });
     this.tickets.delete(t.token);
     this.invites.delete(t.deviceId);
+    this.removed.add(t.deviceId);
     for (const [ws, c] of this.conns) if (c.ticket === t) setTimeout(() => this.close(ws), 50);
     if (forget) await this.forget(t.deviceId, false);
     this.changed();
@@ -643,6 +682,7 @@ export class CollabServer extends EventEmitter {
     this.tickets.clear();
     this.pending.clear();
     this.invites.clear();
+    this.removed.clear();
     this.removeAllListeners();
     this.doc.destroy();
   }

@@ -274,6 +274,41 @@ describe('separate edit and view-only addresses', () => {
   });
 });
 
+describe('letting everyone in, per address', () => {
+  it('asks the host by default, and lets everyone in at once once the host chooses so', async () => {
+    const { s, info } = await start();
+    expect(s.state().autoAdmit).toEqual({ edit: false, view: false });
+
+    await s.setAutoAdmit('view', true);
+    const viewer = await ask(s, info.viewPort, { want: 'edit' });
+    expect(viewer.waited).toBe(false);
+    expect(viewer.role).toBe('view');
+
+    // The edit address still asks.
+    const editor = await ask(s, info.port, { want: 'edit' }, (id) => void s.approve(id, 'edit'));
+    expect(editor.waited).toBe(true);
+
+    await s.setAutoAdmit('edit', true);
+    const next = await ask(s, info.port, { want: 'edit' });
+    expect(next.waited).toBe(false);
+    expect(next.role).toBe('edit');
+    expect(s.state().autoAdmit).toEqual({ edit: true, view: true });
+  });
+
+  it('lets in whoever is already waiting when turned on, but makes removed people ask again', async () => {
+    const { s, info } = await start();
+    const me = identity();
+    const waiting = ask(s, info.viewPort, { id: me }, () => void s.setAutoAdmit('view', true));
+    const first = await waiting;
+    expect(first.waited).toBe(true);
+    expect(first.role).toBe('view');
+
+    await s.remove(s.state().guests[0].id);
+    // Still let everyone in, but the removed person is asked about again (and turned away here).
+    await expect(ask(s, info.viewPort, { id: me }, (id) => s.deny(id))).rejects.toThrow(/did not let you in/);
+  });
+});
+
 describe('invitations and room size', () => {
   it('lets an invited person straight in, never with more than offered', async () => {
     const { s, info } = await start();

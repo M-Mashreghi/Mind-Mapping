@@ -165,6 +165,10 @@ No internet or account is needed. Everyone must be on the same Wi-Fi or office n
    - **View only**, such as `192.168.1.20:47822`, for people who should only look. Anyone who
      comes in through this address can only look, whatever they ask for, and the host can't turn
      them into an editor by mistake. The app enforces this, not just the guest's screen.
+
+   Under each link, the host picks **Ask me each time** (the default) or **Let everyone in**.
+   With **Let everyone in**, anyone with that link gets in at once, and anyone already waiting
+   there is let in. Someone the host removes still has to ask to come back.
 2. Others either
    - open the desktop app, choose **Share**, pick the map from the list of maps found on the
      network (or type the address), or
