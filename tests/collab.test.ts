@@ -205,6 +205,110 @@ describe('LAN collaboration server', () => {
   });
 });
 
+describe('separate edit and view-only addresses', () => {
+  it('serves a second, view-only address that says so', async () => {
+    const { info } = await start({ title: 'Two doors' });
+    expect(info.viewPort).toBeGreaterThan(0);
+    expect(info.viewPort).not.toBe(info.port);
+    const main = await (await fetch(`http://127.0.0.1:${info.port}/api/info`)).json();
+    const view = await (await fetch(`http://127.0.0.1:${info.viewPort}/api/info`)).json();
+    expect(main).toMatchObject({ title: 'Two doors', viewOnly: false });
+    expect(view).toMatchObject({ title: 'Two doors', viewOnly: true });
+  });
+
+  it('only ever lets people in through the view-only address look, whatever they or the host pick', async () => {
+    const { s, info } = await start();
+    const host = new MapDoc();
+    host.load(newMapFile('Shared'));
+    const root = host.roots()[0].id;
+    connect(info.port, info.hostTicket, host.ydoc);
+
+    const a = await ask(s, info.viewPort, { want: 'edit' }, (id) => {
+      const r = s.state().requests.find((x) => x.id === id)!;
+      expect(r).toMatchObject({ want: 'view', viewLink: true });
+      void s.approve(id, 'edit');
+    });
+    expect(a.role).toBe('view');
+    const viewer = new MapDoc();
+    connect(info.viewPort, a.ticket, viewer.ydoc);
+    await until(() => viewer.has(root));
+
+    const g = s.state().guests[0];
+    expect(g).toMatchObject({ role: 'view', viewLink: true });
+    await s.setRole(g.id, 'edit');
+    expect(s.state().guests[0].role).toBe('view');
+
+    viewer.setText(root, 'vandalism');
+    host.addGroup(root, 'reason', 'later edit');
+    await until(() => viewer.children(root).length === 1);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(host.get(root)!.text).toBe('Main claim');
+  });
+
+  it('caps "always allowed" people and invitations at view only on the view-only address', async () => {
+    const { s, info } = await start();
+    const me = identity();
+    await ask(s, info.port, { id: me }, (id) => void s.approve(id, 'edit', true));
+    const again = await ask(s, info.viewPort, { id: me, want: 'edit' });
+    expect(again.waited).toBe(false);
+    expect(again.role).toBe('view');
+
+    const other = identity();
+    const invite = s.createInvite(other.deviceId, 'Ali', 'edit');
+    const inv = await requestAccess(`http://127.0.0.1:${info.viewPort}`, { name: 'Ali', color: '#1c7ed6', want: 'edit' }, { identity: other, invite });
+    expect(inv.role).toBe('view');
+  });
+
+  it('keeps edit tickets and the host off the view-only address', async () => {
+    const { s, info } = await start();
+    const a = await ask(s, info.port, {}, (id) => void s.approve(id, 'edit'));
+    for (const t of [a.ticket, info.hostTicket]) {
+      const ws = new WebSocket(`ws://127.0.0.1:${info.viewPort}/map?ticket=${t}`);
+      const result = await new Promise<string>((r) => {
+        ws.on('open', () => r('open'));
+        ws.on('error', () => r('error'));
+        ws.on('unexpected-response', () => r('rejected'));
+      });
+      expect(result).not.toBe('open');
+    }
+  });
+});
+
+describe('letting everyone in, per address', () => {
+  it('asks the host by default, and lets everyone in at once once the host chooses so', async () => {
+    const { s, info } = await start();
+    expect(s.state().autoAdmit).toEqual({ edit: false, view: false });
+
+    await s.setAutoAdmit('view', true);
+    const viewer = await ask(s, info.viewPort, { want: 'edit' });
+    expect(viewer.waited).toBe(false);
+    expect(viewer.role).toBe('view');
+
+    // The edit address still asks.
+    const editor = await ask(s, info.port, { want: 'edit' }, (id) => void s.approve(id, 'edit'));
+    expect(editor.waited).toBe(true);
+
+    await s.setAutoAdmit('edit', true);
+    const next = await ask(s, info.port, { want: 'edit' });
+    expect(next.waited).toBe(false);
+    expect(next.role).toBe('edit');
+    expect(s.state().autoAdmit).toEqual({ edit: true, view: true });
+  });
+
+  it('lets in whoever is already waiting when turned on, but makes removed people ask again', async () => {
+    const { s, info } = await start();
+    const me = identity();
+    const waiting = ask(s, info.viewPort, { id: me }, () => void s.setAutoAdmit('view', true));
+    const first = await waiting;
+    expect(first.waited).toBe(true);
+    expect(first.role).toBe('view');
+
+    await s.remove(s.state().guests[0].id);
+    // Still let everyone in, but the removed person is asked about again (and turned away here).
+    await expect(ask(s, info.viewPort, { id: me }, (id) => s.deny(id))).rejects.toThrow(/did not let you in/);
+  });
+});
+
 describe('invitations and room size', () => {
   it('lets an invited person straight in, never with more than offered', async () => {
     const { s, info } = await start();

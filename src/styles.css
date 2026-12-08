@@ -3247,6 +3247,21 @@ img.emoji {
 .share-qr { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; }
 .share-qr .qr-code { flex: none; border-radius: 8px; border: 1px solid var(--line); }
 .share-qr p { margin: 0; font-size: 13px; }
+.share-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0 4px; }
+.share-link-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.share-link-card h4 { margin: 0; font-size: 14px; }
+.share-link-card > p { margin: 0; font-size: 12px; padding: 0; flex: 1; }
+.share-link-card .share-link { padding: 6px 8px; }
+.share-link-card .share-link button { white-space: nowrap; }
+.share-link-card .share-auto { align-self: center; }
+.share-link-card .share-auto button { white-space: nowrap; }
+.share-link-card .share-link code { font-size: 13px; white-space: nowrap; overflow-wrap: normal; }
+.share-link-card .qr-code { align-self: center; border-radius: 8px; border: 1px solid var(--line); }
+.share-copy { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 10px 0 6px; }
+.share-copy button { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.share-copy button:hover { border-color: var(--accent, #3b5bfd); }
+.share-copy span.muted { font-size: 13px; padding: 0; }
+.share-join .share-viewonly-note { grid-column: 1 / -1; font-size: 13px; padding: 0; }
 
 /* first-run welcome */
 .dialog.welcome { width: min(520px, 100%); padding: 20px 22px 18px; box-sizing: border-box; }

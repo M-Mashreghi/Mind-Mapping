@@ -313,6 +313,7 @@ ipcMain.handle('collab:approve', (_e, id: string, r: string, always: boolean) =>
 ipcMain.handle('collab:deny', (_e, id: string) => server?.deny(String(id)));
 ipcMain.handle('collab:setRole', (_e, id: string, r: string) => server?.setRole(String(id), role(r)));
 ipcMain.handle('collab:remove', (_e, id: string) => server?.remove(String(id)));
+ipcMain.handle('collab:setAutoAdmit', (_e, r: string, on: boolean) => server?.setAutoAdmit(role(r), !!on));
 ipcMain.handle('collab:forget', (_e, deviceId: string) => server?.forget(String(deviceId)));
 
 ipcMain.handle('collab:status', () => (server?.info ? { ...server.info, peers: server.peerCount } : null));

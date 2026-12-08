@@ -9,6 +9,9 @@
  *   sharing session or for good, or turns them away. An allowed guest gets a ticket
  *   for the WebSocket. View-only connections can read the map and show presence,
  *   but their edits are ignored, and the host can change roles or remove people.
+ * - It listens on two addresses (ports). The main one is for people who may edit. The
+ *   second is view only: whoever comes in through it can only look, whatever they ask
+ *   for and whatever the host picks, so the host can hand it out without worry.
  */
 import http from 'node:http';
 import path from 'node:path';
@@ -43,7 +46,10 @@ export interface ServerOptions {
 }
 
 export interface ServerInfo {
+  /** The main address: guests may ask to edit. */
   port: number;
+  /** The view-only address: guests who come in through it can only look. */
+  viewPort: number;
   addresses: string[];
   /** The host's own pass to its server. Never shown to guests. */
   hostTicket: string;
@@ -70,6 +76,8 @@ export interface JoinRequest {
   color: string;
   want: Role;
   at: number;
+  /** Came in through the view-only address, so they can only look. */
+  viewLink: boolean;
 }
 
 export interface Guest {
@@ -80,6 +88,8 @@ export interface Guest {
   role: Role;
   online: boolean;
   trusted: boolean;
+  /** Came in through the view-only address, so they can only look. */
+  viewLink: boolean;
 }
 
 /** What the host's window shows: who is asking, who is in, who is always allowed. */
@@ -89,6 +99,14 @@ export interface HostState {
   /** People the host invited who haven't come in yet. */
   invited: Array<{ deviceId: string; name: string; role: Role }>;
   trusted: Array<Omit<TrustedPerson, 'keyHash'>>;
+  /** For each address, whether people get in without the host being asked. */
+  autoAdmit: AutoAdmit;
+}
+
+/** Per address: let everyone in at once (true), or ask the host each time (false). */
+export interface AutoAdmit {
+  edit: boolean;
+  view: boolean;
 }
 
 export type JoinAnswer =
@@ -104,6 +122,8 @@ interface Ticket {
   color: string;
   deviceId: string;
   isHost: boolean;
+  /** Issued through the view-only address: never allowed to edit. */
+  viewOnly: boolean;
 }
 
 interface Pending extends JoinRequest {
@@ -159,11 +179,16 @@ export class CollabServer extends EventEmitter {
   private tickets = new Map<string, Ticket>();
   private pending = new Map<string, Pending>();
   private trusted: TrustedPerson[] = [];
+  /** Default: the host is asked about everyone, on both addresses. */
+  private autoAdmit: AutoAdmit = { edit: false, view: false };
+  /** Devices the host removed: they must ask again, even where everyone else gets in at once. */
+  private removed = new Set<string>();
   private invites = new Map<string, { token: string; deviceId: string; name: string; role: Role }>();
   title = '';
   private trust: TrustStore = memoryTrust();
   private requestTimeoutMs = 5 * 60 * 1000;
   private http: http.Server | null = null;
+  private viewHttp: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   info: ServerInfo | null = null;
 
@@ -205,14 +230,15 @@ export class CollabServer extends EventEmitter {
     return {
       requests: [...this.pending.values()]
         .filter((p) => !p.answer)
-        .map(({ id, deviceId, name, color, want, at }) => ({ id, deviceId, name, color, want, at })),
+        .map(({ id, deviceId, name, color, want, at, viewLink }) => ({ id, deviceId, name, color, want, at, viewLink })),
       guests: [...this.tickets.values()]
         .filter((t) => !t.isHost)
-        .map((t) => ({ id: t.id, deviceId: t.deviceId, name: t.name, color: t.color, role: t.role, online: online.has(t.id), trusted: trustedIds.has(t.deviceId) })),
+        .map((t) => ({ id: t.id, deviceId: t.deviceId, name: t.name, color: t.color, role: t.role, online: online.has(t.id), trusted: trustedIds.has(t.deviceId), viewLink: t.viewOnly })),
       trusted: this.trusted.map(({ keyHash: _k, ...rest }) => rest),
       invited: [...this.invites.values()]
         .filter((i) => ![...this.tickets.values()].some((t) => t.deviceId === i.deviceId && online.has(t.id)))
         .map(({ deviceId, name, role }) => ({ deviceId, name, role })),
+      autoAdmit: { ...this.autoAdmit },
     };
   }
 
@@ -227,16 +253,18 @@ export class CollabServer extends EventEmitter {
     return PALETTE.find((c) => !used.has(c)) ?? PALETTE[used.size % PALETTE.length];
   }
 
-  private issue(deviceId: string, name: string, color: string, role: Role, isHost = false): Ticket {
+  private issue(deviceId: string, name: string, color: string, role: Role, isHost = false, viewOnly = false): Ticket {
+    if (viewOnly) role = 'view';
     // One ticket per device, so reconnecting or asking again doesn't duplicate people.
     const existing = [...this.tickets.values()].find((t) => !isHost && !t.isHost && t.deviceId === deviceId);
     if (existing) {
       existing.name = name;
       existing.role = role;
+      existing.viewOnly = viewOnly;
       this.pushRole(existing);
       return existing;
     }
-    const t: Ticket = { id: token().slice(0, 12), token: token(), role, name, color: isHost ? color : this.pickColor(color), deviceId, isHost };
+    const t: Ticket = { id: token().slice(0, 12), token: token(), role, name, color: isHost ? color : this.pickColor(color), deviceId, isHost, viewOnly };
     this.tickets.set(t.token, t);
     return t;
   }
@@ -254,21 +282,28 @@ export class CollabServer extends EventEmitter {
     return t;
   }
 
-  /** Someone on the network asks to come in. */
-  async requestJoin(body: { deviceId?: unknown; key?: unknown; name?: unknown; color?: unknown; want?: unknown; invite?: unknown }): Promise<JoinAnswer> {
+  /**
+   * Someone on the network asks to come in. `viewOnly` is set when they came through the
+   * view-only address: then they can only ever look, however they got in.
+   */
+  async requestJoin(
+    body: { deviceId?: unknown; key?: unknown; name?: unknown; color?: unknown; want?: unknown; invite?: unknown },
+    viewOnly = false,
+  ): Promise<JoinAnswer> {
     const deviceId = clean(body.deviceId, 64);
     const key = clean(body.key, 128);
     const name = clean(body.name, 40) || 'Guest';
     const color = clean(body.color, 7);
-    const want: Role = body.want === 'view' ? 'view' : 'edit';
+    const want: Role = viewOnly || body.want === 'view' ? 'view' : 'edit';
     if (deviceId.length < 8 || key.length < 16) throw new Error('bad request');
     const keyHash = sha(key);
 
     const inv = this.invites.get(deviceId);
     if (inv && body.invite && inv.token === body.invite) {
+      this.removed.delete(deviceId);
       // Invited: in at once, never with more than the host offered.
       const role: Role = inv.role === 'edit' && want === 'edit' ? 'edit' : 'view';
-      const t = this.issue(deviceId, name, color, role);
+      const t = this.issue(deviceId, name, color, role, false, viewOnly);
       this.changed();
       return { status: 'approved', ticket: t.token, role: t.role, color: t.color };
     }
@@ -279,7 +314,15 @@ export class CollabServer extends EventEmitter {
         trusted.name = name;
         void this.trust.save(this.trusted);
       }
-      const t = this.issue(deviceId, name, color, want);
+      const t = this.issue(deviceId, name, color, want, false, viewOnly);
+      this.changed();
+      return { status: 'approved', ticket: t.token, role: t.role, color: t.color };
+    }
+
+    // The host lets everyone in through this address without being asked.
+    if (this.autoAdmit[viewOnly ? 'view' : 'edit'] && !this.removed.has(deviceId)) {
+      for (const p of this.pending.values()) if (p.deviceId === deviceId && !p.answer) this.settle(p, { status: 'cancelled' });
+      const t = this.issue(deviceId, name, color, want, false, viewOnly);
       this.changed();
       return { status: 'approved', ticket: t.token, role: t.role, color: t.color };
     }
@@ -289,7 +332,7 @@ export class CollabServer extends EventEmitter {
     if ([...this.pending.values()].filter((p) => !p.answer).length >= MAX_PENDING) throw new Error('busy');
 
     const p: Pending = {
-      id: token().slice(0, 12), deviceId, name, color, want, at: Date.now(),
+      id: token().slice(0, 12), deviceId, name, color, want, at: Date.now(), viewLink: viewOnly,
       secret: token(), keyHash, answer: null, waiters: new Set(),
       timer: setTimeout(() => this.settle(p, { status: 'expired' }), this.requestTimeoutMs),
     };
@@ -337,13 +380,30 @@ export class CollabServer extends EventEmitter {
   async approve(id: string, role: Role, always = false): Promise<void> {
     const p = this.pending.get(id);
     if (!p || p.answer) return;
+    if (p.viewLink) role = 'view';
     if (always) {
       this.trusted = this.trusted.filter((t) => t.deviceId !== p.deviceId);
       this.trusted.push({ deviceId: p.deviceId, name: p.name, role, keyHash: p.keyHash, since: new Date().toISOString() });
       await this.trust.save(this.trusted);
     }
-    const t = this.issue(p.deviceId, p.name, p.color, role);
+    this.removed.delete(p.deviceId);
+    const t = this.issue(p.deviceId, p.name, p.color, role, false, p.viewLink);
     this.settle(p, { status: 'approved', ticket: t.token, role: t.role, color: t.color });
+  }
+
+  /**
+   * Choose, for one address, whether everyone gets in at once or the host is asked each time.
+   * Turning it on lets in whoever is already waiting at that address.
+   */
+  async setAutoAdmit(kind: Role, on: boolean): Promise<void> {
+    if (this.autoAdmit[kind] === on) return;
+    this.autoAdmit[kind] = on;
+    if (on) {
+      for (const p of [...this.pending.values()]) {
+        if (!p.answer && (kind === 'view') === p.viewLink && !this.removed.has(p.deviceId)) await this.approve(p.id, p.want);
+      }
+    }
+    this.changed();
   }
 
   deny(id: string): void {
@@ -371,6 +431,8 @@ export class CollabServer extends EventEmitter {
   async setRole(guestId: string, role: Role): Promise<void> {
     const t = this.ticketById(guestId);
     if (!t || t.role === role) return;
+    // Whoever came through the view-only address stays view only.
+    if (t.viewOnly && role === 'edit') return;
     t.role = role;
     this.pushRole(t);
     const tr = this.trusted.find((x) => x.deviceId === t.deviceId);
@@ -388,6 +450,7 @@ export class CollabServer extends EventEmitter {
     this.control(t, { type: 'removed' });
     this.tickets.delete(t.token);
     this.invites.delete(t.deviceId);
+    this.removed.add(t.deviceId);
     for (const [ws, c] of this.conns) if (c.ticket === t) setTimeout(() => this.close(ws), 50);
     if (forget) await this.forget(t.deviceId, false);
     this.changed();
@@ -419,7 +482,7 @@ export class CollabServer extends EventEmitter {
       res.end(JSON.stringify(body));
     };
 
-    this.http = http.createServer(async (req, res) => {
+    const handle = async (req: http.IncomingMessage, res: http.ServerResponse, viewOnly: boolean) => {
       const reqUrl = new URL(req.url ?? '/', 'http://x');
       if (reqUrl.pathname.startsWith('/api/')) {
         if (req.method === 'OPTIONS') {
@@ -432,11 +495,11 @@ export class CollabServer extends EventEmitter {
         }
         try {
           if (reqUrl.pathname === '/api/info') {
-            return json(res, 200, { app: 'argument-mapper', title: this.title, people: this.peopleHere });
+            return json(res, 200, { app: 'argument-mapper', title: this.title, people: this.peopleHere, viewOnly });
           }
           if (reqUrl.pathname === '/api/join' && req.method === 'POST') {
             const raw = await readBody(req, 4096);
-            return json(res, 200, await this.requestJoin(JSON.parse(raw)));
+            return json(res, 200, await this.requestJoin(JSON.parse(raw), viewOnly));
           }
           const m = /^\/api\/join\/([\w-]+)$/.exec(reqUrl.pathname);
           if (m) {
@@ -472,40 +535,56 @@ export class CollabServer extends EventEmitter {
       } catch {
         res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
       }
-    });
+    };
 
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
-    this.http.on('upgrade', (req, socket, head) => {
+    const upgrade = (viewOnly: boolean) => (req: http.IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
       const url = new URL(req.url ?? '/', 'http://x');
       const ticket = this.tickets.get(url.searchParams.get('ticket') ?? '');
-      if (!ticket) {
+      // The view-only address only ever carries view-only people.
+      if (!ticket || (viewOnly && (ticket.isHost || !ticket.viewOnly))) {
         socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
         socket.destroy();
         return;
       }
       this.wss!.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, ticket));
-    });
+    };
 
-    const port = await new Promise<number>((resolve, reject) => {
-      const tryPort = (p: number, attemptsLeft: number) => {
-        const onError = (err: NodeJS.ErrnoException) => {
-          this.http!.off('listening', onListening);
-          if (err.code === 'EADDRINUSE' && attemptsLeft > 0) tryPort(p === 0 ? 0 : p + 1, attemptsLeft - 1);
-          else reject(err);
+    const listen = (server: http.Server, first: number, avoid?: number) =>
+      new Promise<number>((resolve, reject) => {
+        const tryPort = (p: number, attemptsLeft: number) => {
+          if (p !== 0 && p === avoid) return tryPort(p + 1, attemptsLeft);
+          const onError = (err: NodeJS.ErrnoException) => {
+            server.off('listening', onListening);
+            if (err.code === 'EADDRINUSE' && attemptsLeft > 0) tryPort(p === 0 ? 0 : p + 1, attemptsLeft - 1);
+            else reject(err);
+          };
+          const onListening = () => {
+            server.off('error', onError);
+            resolve((server.address() as { port: number }).port);
+          };
+          server.once('error', onError);
+          server.once('listening', onListening);
+          server.listen(p, opts.host ?? '0.0.0.0');
         };
-        const onListening = () => {
-          this.http!.off('error', onError);
-          resolve((this.http!.address() as { port: number }).port);
-        };
-        this.http!.once('error', onError);
-        this.http!.once('listening', onListening);
-        this.http!.listen(p, opts.host ?? '0.0.0.0');
-      };
-      tryPort(opts.port ?? 47821, 10);
-    });
+        tryPort(first, 10);
+      });
+
+    this.http = http.createServer((req, res) => void handle(req, res, false));
+    this.http.on('upgrade', upgrade(false));
+    this.viewHttp = http.createServer((req, res) => void handle(req, res, true));
+    this.viewHttp.on('upgrade', upgrade(true));
+    const port = await listen(this.http, opts.port ?? 47821);
+    let viewPort: number;
+    try {
+      viewPort = await listen(this.viewHttp, opts.port === 0 ? 0 : port + 1, port);
+    } catch (e) {
+      await new Promise<void>((r) => this.http!.close(() => r()));
+      throw e;
+    }
 
     const host = this.issue('host', 'Host', '#1b1f27', 'edit', true);
-    this.info = { port, addresses: lanAddresses(), hostTicket: host.token };
+    this.info = { port, viewPort, addresses: lanAddresses(), hostTicket: host.token };
     this.changed();
     return this.info;
   }
@@ -595,13 +674,15 @@ export class CollabServer extends EventEmitter {
     for (const p of this.pending.values()) this.settle(p, { status: 'expired' });
     for (const ws of [...this.conns.keys()]) this.close(ws);
     this.wss?.close();
-    await new Promise<void>((r) => (this.http ? this.http.close(() => r()) : r()));
+    await Promise.all([this.http, this.viewHttp].map((h) => new Promise<void>((r) => (h ? h.close(() => r()) : r()))));
     this.http = null;
+    this.viewHttp = null;
     this.wss = null;
     this.info = null;
     this.tickets.clear();
     this.pending.clear();
     this.invites.clear();
+    this.removed.clear();
     this.removeAllListeners();
     this.doc.destroy();
   }

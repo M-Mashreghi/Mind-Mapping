@@ -160,14 +160,23 @@ Without both values, Drive is simply turned off.
 No internet or account is needed. Everyone must be on the same Wi-Fi or office network.
 
 1. The host opens the map in the desktop app and chooses **Share** (top right) → **Start sharing**.
-   The app shows an address such as `192.168.1.20:47821` and a link to copy.
+   The app shows two addresses, each with a link to copy and a QR code:
+   - **Can edit**, such as `192.168.1.20:47821`, for people who should change the map with you;
+   - **View only**, such as `192.168.1.20:47822`, for people who should only look. Anyone who
+     comes in through this address can only look, whatever they ask for, and the host can't turn
+     them into an editor by mistake. The app enforces this, not just the guest's screen.
+
+   Under each link, the host picks **Ask me each time** (the default) or **Let everyone in**.
+   With **Let everyone in**, anyone with that link gets in at once, and anyone already waiting
+   there is let in. Someone the host removes still has to ask to come back.
 2. Others either
    - open the desktop app, choose **Share**, pick the map from the list of maps found on the
      network (or type the address), or
    - open the link the host copied, for example `http://192.168.1.20:47821/?join`, in any
      browser. Nothing has to be installed.
 
-   They choose **Edit** or **Only view** and press **Ask to join**.
+   They choose **Edit** or **Only view** and press **Ask to join**. On the view-only address,
+   **Edit** is greyed out.
 3. The host sees who is asking and decides: **Allow this time** (only while this map is being
    shared), **Always allow** (this person gets in without asking from now on), or **Don't allow**.
    The host can also turn an edit request into view only.
@@ -184,8 +193,10 @@ No internet or account is needed. Everyone must be on the same Wi-Fi or office n
    person's pointer has their own colour with their name next to it. Select a box and use ☺ in
    its toolbar to react, or open **Notes** (N) to read and write comments.
 
-The map stays a file on the host's computer and keeps saving there. When a guest leaves, they
-keep a copy they can save. If the connection drops, changes are kept and sync again when it's
+The map stays a file on the host's computer and keeps saving there. Anyone who has joined, as an
+editor or a viewer, can press **Save a copy to this device** under **Share** (or **File → Save a
+copy to this device…**) at any time to keep the map as it is now on their own device, and stay
+connected. When a guest leaves, they also keep a copy they can save. If the connection drops, changes are kept and sync again when it's
 back.
 
 ### If the other computer can't connect

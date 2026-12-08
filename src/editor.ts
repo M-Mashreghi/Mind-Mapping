@@ -431,6 +431,24 @@ export class Editor {
     }
   }
 
+  /**
+   * Save a copy of the map as it is now to this device, without changing what is open.
+   * Anyone in a shared map can do this, editors and viewers alike, and stay connected.
+   */
+  async saveCopy(): Promise<boolean> {
+    if (!this.readOnly) this.commitEditing();
+    const content = serialize({ ...this.doc.toFile(), history: this.history });
+    try {
+      const saved = await platform.saveAs(content, this.suggestedName());
+      if (!saved) return false;
+      this.flash(platform.kind === 'mobile' ? `Saved a copy to Documents/Argument Mapper/${saved.name}.` : `Saved a copy: ${saved.name}`);
+      return true;
+    } catch (e) {
+      this.flash(`Could not save a copy: ${(e as Error).message}`, 'error');
+      return false;
+    }
+  }
+
   /** The map as file text, with a version snapshot added to its history. */
   private fileContent(): { content: string; history: Snapshot[] } {
     const current = this.doc.toFile();

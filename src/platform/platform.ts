@@ -56,7 +56,10 @@ export interface FirewallApi {
 }
 
 export interface HostInfo {
+  /** The main address: guests may ask to edit. */
   port: number;
+  /** The view-only address: whoever comes in through it can only look. */
+  viewPort: number;
   addresses: string[];
   /** The host's own pass to its server. */
   hostTicket: string;
@@ -72,6 +75,8 @@ export interface JoinRequest {
   color: string;
   want: Role;
   at: number;
+  /** Came through the view-only address, so they can only look. */
+  viewLink: boolean;
 }
 
 export interface Guest {
@@ -82,6 +87,8 @@ export interface Guest {
   role: Role;
   online: boolean;
   trusted: boolean;
+  /** Came through the view-only address, so they can only look. */
+  viewLink: boolean;
 }
 
 export interface HostState {
@@ -89,6 +96,8 @@ export interface HostState {
   guests: Guest[];
   invited: Array<{ deviceId: string; name: string; role: Role }>;
   trusted: Array<{ deviceId: string; name: string; role: Role; since: string }>;
+  /** For each address, whether people get in without the host being asked. */
+  autoAdmit: { edit: boolean; view: boolean };
 }
 
 /** What the host can do about the people asking to join or already in. */
@@ -98,6 +107,8 @@ export interface HostControls {
   setRole(guestId: string, role: Role): Promise<void>;
   remove(guestId: string): Promise<void>;
   forget(deviceId: string): Promise<void>;
+  /** For one address: let everyone in at once, or ask the host each time. */
+  setAutoAdmit(kind: Role, on: boolean): Promise<void>;
   onState(handler: (s: HostState) => void): void;
 }
 
@@ -268,6 +279,7 @@ function desktopPlatform(bridge: DesktopBridge): Platform {
       setRole: (id, role) => bridge.hostAction('setRole', id, role),
       remove: (id) => bridge.hostAction('remove', id),
       forget: (deviceId) => bridge.hostAction('forget', deviceId),
+      setAutoAdmit: (kind, on) => bridge.hostAction('setAutoAdmit', kind, on),
       onState: (h) => bridge.onHostState(h),
     },
     firewall:
