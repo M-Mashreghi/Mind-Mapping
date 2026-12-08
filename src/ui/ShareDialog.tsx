@@ -1,6 +1,6 @@
 import { QrCode } from './QrCode';
 import { useEffect, useState } from 'react';
-import { Editor } from '../editor';
+import { Editor, parseAddress } from '../editor';
 import { FirewallStatus, platform, Role } from '../platform/platform';
 import { randomColor } from '../collab/session';
 import { Dialog } from './Dialogs';
@@ -17,6 +17,9 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const collab = editor.collab;
+  // Whether the address typed (or opened) is a host's view-only address.
+  const viewOnlyAddress = useViewOnlyAddress(collab || editor.joining ? '' : address || (platform.kind === 'web' ? location.host : ''));
+  const wantNow: Role = viewOnlyAddress ? 'view' : want;
 
   const saveUser = (): boolean => {
     if (!name.trim()) {
@@ -71,9 +74,9 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
   if (collab) {
     const peers = editor.peers;
     const host = collab.host;
-    const links = host
-      ? (host.addresses.length ? host.addresses : ['127.0.0.1']).map((a) => `http://${a}:${host.port}`)
-      : [];
+    const addrs = host ? (host.addresses.length ? host.addresses : ['127.0.0.1']) : [];
+    const editLinks = host ? addrs.map((a) => `http://${a}:${host.port}`) : [];
+    const viewLinks = host ? addrs.map((a) => `http://${a}:${host.viewPort}`) : [];
     const hs = editor.hostState;
     const h = platform.host;
     return (
@@ -83,19 +86,31 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
           {host ? (
             <section>
               <p className="muted">
-                People on the same network open the app and choose <b>Join</b>, or open the link in any browser.
-                Nobody gets in until you say so, and you choose whether they can edit or only look.
+                Give the edit link to people who should change the map with you, and the view-only link to people who should only look.
+                They open it in any browser on the same network, scan the code with a phone, or type the address in the app under <b>Join</b>.
+                Nobody gets in until you say so, and everyone who joins can save a copy to their own device.
               </p>
-              <div className="share-link">
-                <code>{links[0]}</code>
-                <button onClick={() => copy(`${links[0]}/?join`, 'link')}>{copied === 'link' ? 'Copied' : 'Copy link'}</button>
+              <div className="share-links">
+                <ShareLink
+                  title="Can edit"
+                  hint="People can change the map with you."
+                  base={editLinks[0]}
+                  copied={copied === 'edit'}
+                  onCopy={() => copy(`${editLinks[0]}/?join`, 'edit')}
+                />
+                <ShareLink
+                  title="View only"
+                  hint="People can look and follow along, but not change anything."
+                  base={viewLinks[0]}
+                  copied={copied === 'view'}
+                  onCopy={() => copy(`${viewLinks[0]}/?join`, 'view')}
+                />
               </div>
-              <div className="share-qr">
-                <QrCode text={`${links[0]}/?join`} label="QR code to join this map" />
-                <p className="muted">Scan with a phone camera on the same Wi-Fi to open the map in its browser.</p>
-              </div>
-              {links.length > 1 ? (
-                <p className="share-address">Also reachable at: {links.slice(1).map((l) => <code key={l}>{l.replace('http://', '')}</code>)}</p>
+              {addrs.length > 1 ? (
+                <p className="share-address">
+                  Also reachable at:{' '}
+                  {addrs.slice(1).map((a) => <code key={a}>{a}:{host.port} (edit), {a}:{host.viewPort} (view only)</code>)}
+                </p>
               ) : null}
               <FirewallNote />
             </section>
@@ -106,7 +121,11 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
                 {collab.readOnly ? ' as view only.' : ' with edit access.'}{' '}
                 <span className={`share-status ${collab.session.status}`}>{collab.session.status === 'connected' ? 'Live' : 'Reconnecting…'}</span>
               </p>
-              <p className="muted">When you leave, you keep a copy of the map that you can save.</p>
+              <div className="share-copy">
+                <button onClick={() => void editor.saveCopy()}>Save a copy to this device</button>
+                <span className="muted">Keeps the map as it is now in a file of your own. You stay connected.</span>
+              </div>
+              <p className="muted">When you leave, you also keep a copy of the map that you can save.</p>
             </section>
           )}
           {host && hs?.requests.length ? (
@@ -133,8 +152,9 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
                         <span dir="auto">{g.name}</span>
                         <small>{g.online ? 'Here now' : 'Not connected'}{g.trusted ? ' · Always allowed' : ''}</small>
                       </span>
-                      <select aria-label={`What ${g.name} can do`} value={g.role} onChange={(e) => void h.setRole(g.id, e.target.value as Role)}>
-                        <option value="edit">Can edit</option>
+                      <select aria-label={`What ${g.name} can do`} value={g.role} onChange={(e) => void h.setRole(g.id, e.target.value as Role)}
+                        title={g.viewLink ? 'Came in through the view-only address, so they can only look.' : undefined}>
+                        <option value="edit" disabled={g.viewLink}>Can edit</option>
                         <option value="view">View only</option>
                       </select>
                       <button className="link-button danger-text" onClick={() => void h.remove(g.id)} title="Send them out. They have to ask again to come back.">Remove</button>
@@ -232,7 +252,7 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(async () => {
-                    if (await editor.join(address || location.host, want)) onClose();
+                    if (await editor.join(address || location.host, wantNow)) onClose();
                   });
                 }}
               >
@@ -241,9 +261,11 @@ export function ShareDialog({ editor, onClose }: { editor: Editor; onClose: () =
                   <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="192.168.1.20:47821" />
                 </label>
                 <div className="share-want" role="radiogroup" aria-label="What you want to do">
-                  <button type="button" role="radio" aria-checked={want === 'edit'} className={want === 'edit' ? 'on' : ''} onClick={() => setWant('edit')}>Edit</button>
-                  <button type="button" role="radio" aria-checked={want === 'view'} className={want === 'view' ? 'on' : ''} onClick={() => setWant('view')}>Only view</button>
+                  <button type="button" role="radio" aria-checked={wantNow === 'edit'} className={wantNow === 'edit' ? 'on' : ''} disabled={viewOnlyAddress}
+                    onClick={() => setWant('edit')}>Edit</button>
+                  <button type="button" role="radio" aria-checked={wantNow === 'view'} className={wantNow === 'view' ? 'on' : ''} onClick={() => setWant('view')}>Only view</button>
                 </div>
+                {viewOnlyAddress ? <p className="muted share-viewonly-note">This is a view-only address: you can look at the map and save a copy, but not change it.</p> : null}
                 <button type="submit" className="primary" disabled={busy || !(address.trim() || platform.kind === 'web')}>Ask to join</button>
               </form>
             </>
@@ -334,9 +356,50 @@ function InviteRow({ editor, person: p, invited }: { editor: Editor; person: imp
   );
 }
 
+/** One of the host's two addresses: the link to copy and a QR code for phones. */
+function ShareLink({ title, hint, base, copied, onCopy }: { title: string; hint: string; base: string; copied: boolean; onCopy: () => void }) {
+  return (
+    <div className="share-link-card">
+      <h4>{title}</h4>
+      <p className="muted">{hint}</p>
+      <div className="share-link">
+        <code>{base.replace('http://', '')}</code>
+        <button onClick={onCopy}>{copied ? 'Copied' : 'Copy link'}</button>
+      </div>
+      <QrCode text={`${base}/?join`} size={140} label={`QR code to join this map: ${title.toLowerCase()}`} />
+    </div>
+  );
+}
+
+/** Ask the host at `address` whether it is its view-only address. False while unknown. */
+function useViewOnlyAddress(address: string): boolean {
+  const [viewOnly, setViewOnly] = useState<{ address: string; value: boolean } | null>(null);
+  useEffect(() => {
+    if (!address.trim()) return;
+    let base: string;
+    try {
+      base = parseAddress(address).httpBase;
+    } catch {
+      return;
+    }
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      void fetch(`${base}/api/info`, { cache: 'no-store', signal: abort.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((info) => setViewOnly({ address, value: !!info?.viewOnly }))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [address]);
+  return !!address.trim() && viewOnly?.address === address && viewOnly.value;
+}
+
 /** One person asking to join: let them in this time, always, or not at all. */
 export function RequestRow({ editor, request: r }: { editor: Editor; request: import('../platform/platform').JoinRequest }) {
-  const [role, setRole] = useState<Role>(r.want);
+  const [role, setRole] = useState<Role>(r.viewLink ? 'view' : r.want);
   const [busy, setBusy] = useState(false);
   const answer = (a: 'once' | 'always' | 'deny') => {
     setBusy(true);
@@ -346,11 +409,17 @@ export function RequestRow({ editor, request: r }: { editor: Editor; request: im
     <li className="join-request">
       <span className="avatar" style={{ background: r.color || '#868e96' }}>{initial(r.name)}</span>
       <div className="who">
-        <span><strong dir="auto">{r.name}</strong> wants to {r.want === 'edit' ? 'edit' : 'view'} this map</span>
-        <div className="share-want small" role="radiogroup" aria-label={`What ${r.name} can do`}>
-          <button type="button" role="radio" aria-checked={role === 'edit'} className={role === 'edit' ? 'on' : ''} onClick={() => setRole('edit')}>Can edit</button>
-          <button type="button" role="radio" aria-checked={role === 'view'} className={role === 'view' ? 'on' : ''} onClick={() => setRole('view')}>View only</button>
-        </div>
+        {r.viewLink ? (
+          <span><strong dir="auto">{r.name}</strong> wants to view this map <small className="muted">(view-only address)</small></span>
+        ) : (
+          <>
+            <span><strong dir="auto">{r.name}</strong> wants to {r.want === 'edit' ? 'edit' : 'view'} this map</span>
+            <div className="share-want small" role="radiogroup" aria-label={`What ${r.name} can do`}>
+              <button type="button" role="radio" aria-checked={role === 'edit'} className={role === 'edit' ? 'on' : ''} onClick={() => setRole('edit')}>Can edit</button>
+              <button type="button" role="radio" aria-checked={role === 'view'} className={role === 'view' ? 'on' : ''} onClick={() => setRole('view')}>View only</button>
+            </div>
+          </>
+        )}
         <div className="join-actions">
           <button className="primary" disabled={busy} onClick={() => answer('once')} title="Let them in while you share this map">Allow this time</button>
           <button disabled={busy} onClick={() => answer('always')} title="Let them in now and whenever you share in future">Always allow</button>

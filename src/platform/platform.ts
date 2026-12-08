@@ -56,7 +56,10 @@ export interface FirewallApi {
 }
 
 export interface HostInfo {
+  /** The main address: guests may ask to edit. */
   port: number;
+  /** The view-only address: whoever comes in through it can only look. */
+  viewPort: number;
   addresses: string[];
   /** The host's own pass to its server. */
   hostTicket: string;
@@ -72,6 +75,8 @@ export interface JoinRequest {
   color: string;
   want: Role;
   at: number;
+  /** Came through the view-only address, so they can only look. */
+  viewLink: boolean;
 }
 
 export interface Guest {
@@ -82,6 +87,8 @@ export interface Guest {
   role: Role;
   online: boolean;
   trusted: boolean;
+  /** Came through the view-only address, so they can only look. */
+  viewLink: boolean;
 }
 
 export interface HostState {
