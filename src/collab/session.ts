@@ -92,7 +92,10 @@ export async function requestAccess(
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     throw new Error(
-      `Can't reach ${where}. Check the address and that both computers are on the same Wi-Fi. On Windows, the host should open Share and choose Allow through firewall. Some guest Wi-Fi networks keep devices apart; then try a phone hotspot.`,
+      `Can't reach ${where}. Check the address and that both devices are on the same Wi-Fi. ` +
+        `On the computer sharing the map, open Share and press Allow through firewall (or Allow incoming connections) if it is offered. ` +
+        `To test, open ${httpBase} in a browser on this device: if that doesn't open either, the computer's firewall or antivirus, or the Wi-Fi, is blocking it. ` +
+        `Campus, dorm and guest Wi-Fi often keep devices apart; then connect both to a phone hotspot.`,
     );
   }
   if (res.status === 429) throw new Error('The host has too many people waiting. Try again in a minute.');

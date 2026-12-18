@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { isVirtualAdapter, localInterfaces, multicastInterface, rankAddresses } from '../electron/net';
-import { firewallScript } from '../electron/firewall';
+import { blocksAllInbound, firewallScript } from '../electron/firewall';
 import { LanPresence, Mdns, MdnsService } from '../electron/lan-presence';
 
 const iface = (address: string, netmask = '255.255.255.0') => ({ address, netmask, family: 'IPv4' as const, mac: '11:22:33:44:55:66', internal: false, cidr: null });
@@ -50,6 +50,13 @@ describe('choosing the right network address', () => {
     expect(s).toContain('delete rule name=all program="C:\\Users\\Ali\\AppData\\Local\\Programs\\Argument Mapper\\Argument Mapper.exe"');
     expect(s).toContain('add rule name="Argument Mapper" dir=in action=allow program="C:\\Users\\Ali\\AppData\\Local\\Programs\\Argument Mapper\\Argument Mapper.exe" enable=yes profile=any');
     expect(s).toContain('protocol=TCP localport=47821-47831 enable=yes profile=any');
+    expect(s).not.toContain('firewallpolicy');
+  });
+
+  it('notices a network that blocks all incoming connections, and can undo that', () => {
+    expect(blocksAllInbound('Public Profile Settings:\r\n----\r\nState  ON\r\nFirewall Policy  BlockInboundAlways,AllowOutbound\r\n')).toBe(true);
+    expect(blocksAllInbound('Firewall Policy  BlockInbound,AllowOutbound\r\n')).toBe(false);
+    expect(firewallScript('C:\\a.exe', undefined, true)).toContain('netsh advfirewall set currentprofile firewallpolicy blockinbound,allowoutbound');
   });
 });
 

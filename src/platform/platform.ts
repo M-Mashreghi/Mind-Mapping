@@ -47,7 +47,7 @@ export interface DesktopBridge {
   exportPdf(svg: string, width: number, height: number, suggestedName: string): Promise<SavedFile | null>;
 }
 
-export type FirewallStatus = 'ok' | 'needed' | 'unsupported';
+export type FirewallStatus = 'ok' | 'needed' | 'blocked' | 'unsupported';
 
 export interface FirewallApi {
   status(): Promise<FirewallStatus>;
