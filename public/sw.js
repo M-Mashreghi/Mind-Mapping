@@ -1,17 +1,35 @@
 // Keeps the app working offline once it has been opened: pages come from the
 // network when there is one, built files (which have unique names) from the cache.
-const CACHE = 'argument-mapper-v1';
+// The build fills this in: its version, all its files, and the ones to fetch straight away.
+const BUILD = { version: 'dev', files: [], core: [] };
+const CACHE = `argument-mapper-${BUILD.version}`;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './manifest.webmanifest', './icons/icon-192.png'])).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(['./', './manifest.webmanifest', './icons/icon-192.png', ...BUILD.core]))
+      .then(() => self.skipWaiting()),
+  );
 });
 
+/** After an update, keep the fonts already fetched and drop files the new version doesn't use. */
+async function replaceOldCaches() {
+  const wanted = new Set(BUILD.files.map((f) => new URL(f, self.registration.scope).href));
+  const cache = await caches.open(CACHE);
+  for (const key of await caches.keys()) {
+    if (key === CACHE || !key.startsWith('argument-mapper-')) continue;
+    const old = await caches.open(key);
+    for (const req of await old.keys()) {
+      if (!wanted.has(req.url) || (await cache.match(req))) continue;
+      const res = await old.match(req);
+      if (res) await cache.put(req, res);
+    }
+    await caches.delete(key);
+  }
+}
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(replaceOldCaches().then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {

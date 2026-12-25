@@ -12,11 +12,11 @@ export function tagColor(tag: string): string {
 }
 
 /** The tag chips under a box. Clicking one shows only boxes with that tag. */
-export function TagChips({ editor, tags }: { editor: Editor; tags: string[] }) {
+export function TagChips({ editor, tags, filter }: { editor: Editor; tags: string[]; filter: string | null }) {
   return (
     <span className="node-tags">
       {tags.map((t) => (
-        <button key={t} className={`tag-chip${editor.tagFilter?.toLocaleLowerCase() === t.toLocaleLowerCase() ? ' on' : ''}`}
+        <button key={t} className={`tag-chip${filter?.toLocaleLowerCase() === t.toLocaleLowerCase() ? ' on' : ''}`}
           style={{ '--tag': tagColor(t) } as React.CSSProperties} dir="auto"
           title={`Show only boxes tagged “${t}”`}
           onPointerDown={(e) => e.stopPropagation()}

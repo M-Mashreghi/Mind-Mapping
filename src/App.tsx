@@ -1,10 +1,11 @@
 import { imageFromFile } from './ui/pickImage';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Editor } from './editor';
-import { domMeasure } from './layout/measure';
+import { domMeasure, forgetMeasures } from './layout/measure';
 import { canvasContextMenu, cmd, commandForKey, nodeContextMenu, stickyContextMenu } from './commands';
 import { ArgumentWorkspace } from './ui/ArgumentWorkspace';
 import { Canvas } from './ui/Canvas';
+import { useZoom } from './ui/useView';
 import { MenuBar } from './ui/MenuBar';
 import { ContextMenu } from './ui/Menu';
 import { AboutDialog, HistoryDialog, ShortcutsDialog } from './ui/Dialogs';
@@ -43,6 +44,10 @@ function PresentBar({ editor }: { editor: Editor }) {
   );
 }
 
+function ZoomPercent({ editor }: { editor: Editor }) {
+  return <>{Math.round(useZoom(editor) * 100)}%</>;
+}
+
 const editor = new Editor(domMeasure);
 // Expose for debugging and end-to-end tests.
 (window as unknown as { argmapEditor: Editor }).argmapEditor = editor;
@@ -73,7 +78,15 @@ export function App() {
 
   // Re-measure once web fonts are ready.
   useEffect(() => {
-    void document.fonts?.ready.then(() => editor.relayout());
+    const remeasure = () => {
+      forgetMeasures();
+      editor.relayout();
+    };
+    // A font is only fetched when something first uses it (a new font for a box, the first
+    // Persian text), so this can happen at any time, not just at the start.
+    document.fonts?.addEventListener('loadingdone', remeasure);
+    void document.fonts?.ready.then(remeasure);
+    return () => document.fonts?.removeEventListener('loadingdone', remeasure);
   }, []);
 
   useEffect(() => {
@@ -255,7 +268,6 @@ export function App() {
     return () => { gone = true; remove?.(); };
   }, []);
 
-  const zoomPct = Math.round(editor.view.zoom * 100);
   const presenting = editor.presentation;
 
   useEffect(() => {
@@ -306,7 +318,7 @@ export function App() {
             <button onClick={() => editor.zoomAt(1 / 1.2)} title="Zoom out (Ctrl+-)" aria-label="Zoom out">
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
             </button>
-            <button className="zoom-pct" onClick={() => editor.zoomToFit()} title="Zoom to fit (Ctrl+1)">{zoomPct}%</button>
+            <button className="zoom-pct" onClick={() => editor.zoomToFit()} title="Zoom to fit (Ctrl+1)"><ZoomPercent editor={editor} /></button>
             <button onClick={() => editor.zoomAt(1.2)} title="Zoom in (Ctrl++)" aria-label="Zoom in">
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
             </button>

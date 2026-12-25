@@ -1,6 +1,7 @@
 import { attachPicture } from './pickImage';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
+import { useView } from './useView';
 import { FontSize, REACTIONS } from '../model/types';
 import { FONTS, FONT_SIZES, PALETTE, fontCss } from '../theme';
 import { useDismiss } from './Menu';
@@ -17,6 +18,7 @@ type Pop = 'strength' | 'tags' | 'image' | 'font' | 'fill' | 'color' | 'size' | 
  * reaction · connect · Actions (everything else, with its shortcut).
  */
 export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore: (x: number, y: number) => void; /** Laid out in a panel (phones) instead of floating over the box. */ inline?: boolean }) {
+  const { zoom, x, y } = useView(editor);
   const [pop, setPop] = useState<Pop>(null);
   const close = useCallback(() => setPop(null), []);
   const ref = useDismiss(pop !== null, close);
@@ -33,7 +35,6 @@ export function NodeToolbar({ editor, onMore, inline }: { editor: Editor; onMore
   // Reasons and objections are styled from their line's own toolbar on the canvas.
   if (node.kind === 'reason' || node.kind === 'objection') return null;
 
-  const { zoom, x, y } = editor.view;
   const half = width / 2 + 8;
   const left = Math.max(half, Math.min((box.x + box.w / 2) * zoom + x, editor.viewport.w - half));
   const top = box.y * zoom + y - 12;
@@ -300,6 +301,7 @@ function AlignIcon({ align }: { align: 'left' | 'center' | 'right' }) {
 
 /** Quick-add buttons around the selected box: co-premise to the right, reason and objection below. */
 export function AddHandles({ editor }: { editor: Editor }) {
+  const { zoom, x, y } = useView(editor);
   const [choice,setChoice]=useState<string|null>(null);
   const id = editor.primary;
   const laid = id ? editor.layout.boxes.get(id) : undefined;
@@ -308,7 +310,6 @@ export function AddHandles({ editor }: { editor: Editor }) {
   const box = laid && preview ? { ...laid, x: laid.x - (preview.w - laid.w) / 2, w: preview.w, h: Math.max(laid.h, preview.h) } : laid;
   const node = editor.doc.get(id);
   if (!box || !node || node.kind !== 'claim' || editor.editing || editor.readOnly || editor.selection.length !== 1 || editor.dragging) return null;
-  const { zoom, x, y } = editor.view;
   const left = box.x * zoom + x;
   const top = box.y * zoom + y;
   const w = box.w * zoom;

@@ -272,6 +272,23 @@ export function layoutMap(nodes: MapNode[], measure: Measure, density: 'compact'
   return { boxes, edges, bounds };
 }
 
+/**
+ * Reuse the boxes and lines that did not move from the layout before, so only the ones that
+ * did have to be drawn again.
+ */
+export function keepUnchanged(before: LayoutResult, after: LayoutResult): LayoutResult {
+  for (const [id, b] of after.boxes) {
+    const a = before.boxes.get(id);
+    if (a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.kind === b.kind && a.hidden === b.hidden && a.side === b.side) after.boxes.set(id, a);
+  }
+  const lines = new Map(before.edges.map((e) => [e.from, e]));
+  const edges = after.edges.map((b) => {
+    const a = lines.get(b.from);
+    return a && a.to === b.to && a.kind === b.kind && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2 && a.dir === b.dir ? a : b;
+  });
+  return { ...after, edges };
+}
+
 /** Where the words on a line go: a quarter of the way up from the group, so neighbours don't collide. */
 export function labelPoint(x1: number, y1: number, x2: number, y2: number, style: 'curved' | 'straight' | 'elbow', t = 0.3, dir?: 'h'): { x: number; y: number } {
   if (dir === 'h') { const p = labelPoint(y1, x1, y2, x2, style, t); return { x: p.y, y: p.x }; }
