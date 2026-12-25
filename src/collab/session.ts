@@ -172,7 +172,10 @@ export class CollabSession {
       this.synced = synced;
       this.onChange();
     });
-    this.provider.awareness.on('change', () => this.onChange());
+    // Our own pointer and selection come back here too; only other people's need drawing.
+    this.provider.awareness.on('change', ({ added, updated, removed }: Record<'added' | 'updated' | 'removed', number[]>) => {
+      if ([...added, ...updated, ...removed].some((id) => id !== this.clientId)) this.onChange();
+    });
   }
 
   get clientId(): number {

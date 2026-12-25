@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Editor } from '../editor';
 import { hitTest, placeLineLabels, Box, Edge } from '../layout/layout';
 import { Guide, snapMove } from '../layout/snap';
@@ -12,14 +12,16 @@ function labelWidth(text: string, style?: ConnectorStyle): number {
   return (labelCtx ? labelCtx.measureText(text).width : text.length * size * 0.54) + 14;
 }
 import { arrowOf, bentPath, connectorStroke, labelFont, labelLook } from '../model/connector';
+import type { Peer } from '../collab/session';
 import { ArrowMode, ConnectorStyle, Connection, LineStyle, MapNode, STICKY, CLAIM_SIZE, Theme, imageSize, isConclusion, stanceOf } from '../model/types';
 import { LineAnchor, LineToolbar } from './LineToolbar';
 import { boxStyle, textStyle, themeVars } from '../theme';
 import { attach, dropLabel } from '../model/workspace';
 import { NodeEditor } from './NodeEditor';
+import { useZoom } from './useView';
 import { Emoji } from './Emoji';
 import { TagChips } from './Tags';
-import { strengthColor } from '../model/strength';
+import { Strength, strengthColor } from '../model/strength';
 
 
 interface Props {
@@ -87,7 +89,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<PanState | null>(null);
 
-  const { layout, view, selection, editing, doc } = editor;
+  const worldRef = useRef<HTMLDivElement>(null);
+  const { layout, selection, editing, doc } = editor;
   const marqueeRef = useRef<Marquee | null>(null);
   const [marquee,setMarquee] = useState<Marquee | null>(null);
   const selected = new Set(marquee ? rectangleHits(marquee) : selection);
@@ -137,7 +140,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const grew = r.height > editor.viewport.h;
-      editor.viewport = { w: r.width, h: r.height };
+      editor.setViewport(r.width, r.height);
       if (editor.presentation) editor.presentFocus();
       // The map was fitted before the canvas had its real size (on a phone it ended up off screen).
       else if (first) editor.zoomToFit(true);
@@ -255,7 +258,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
       editor.commitEditing();
       panRef.current = {
         pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
-        viewX: view.x, viewY: view.y, moved: false,
+        viewX: editor.view.x, viewY: editor.view.y, moved: false,
       };
       ref.current!.setPointerCapture(e.pointerId);
       return;
@@ -293,7 +296,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
       return;
     }
     if (bendDrag && bendDrag.pointerId === e.pointerId) {
-      const z = view.zoom;
+      const z = editor.view.zoom;
       setBendDrag({ ...bendDrag, bend: { x: bendDrag.base.x + (e.clientX - bendDrag.startX) / z, y: bendDrag.base.y + (e.clientY - bendDrag.startY) / z } });
       return;
     }
@@ -320,8 +323,8 @@ export function Canvas({ editor, onContextMenu }: Props) {
     const sdy = e.clientY - d.startY;
     if (!d.active && Math.abs(sdx) + Math.abs(sdy) < 5) return;
     d.active = true;
-    d.dx = sdx / view.zoom;
-    d.dy = sdy / view.zoom;
+    d.dx = sdx / editor.view.zoom;
+    d.dy = sdy / editor.view.zoom;
     const p = local(e);
     const m = editor.screenToMap(p.x, p.y);
     const hit = hitTest(layout, m.x, m.y, d.moving, true);
@@ -338,7 +341,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
         const x = Math.min(...own.map((b) => b.x)), y = Math.min(...own.map((b) => b.y));
         const lead = { x, y, w: Math.max(...own.map((b) => b.x + b.w)) - x, h: Math.max(...own.map((b) => b.y + b.h)) - y };
         const others = [...layout.boxes.values()].filter((b) => !d.moving.has(b.id) && (b.kind === 'claim' || b.kind === 'sticky'));
-        const snap = snapMove(lead, others, d.dx, d.dy, 6 / view.zoom);
+        const snap = snapMove(lead, others, d.dx, d.dy, 6 / editor.view.zoom);
         d.dx = snap.dx; d.dy = snap.dy; d.guides = snap.guides.length ? snap.guides : undefined;
       }
     }
@@ -389,7 +392,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
     if (beside) { editor.placeBeside(d.ids, beside.id, beside.side); return; }
     const target = hit && d.ids.some(id => doc.canMove(id, hit.id)) ? hit.id : null;
     const snapped = !target && d.guides;
-    editor.drop(d.ids, target, snapped ? d.dx : (e.clientX - d.startX) / view.zoom, snapped ? d.dy : (e.clientY - d.startY) / view.zoom, !hit && !e.shiftKey);
+    editor.drop(d.ids, target, snapped ? d.dx : (e.clientX - d.startX) / editor.view.zoom, snapped ? d.dy : (e.clientY - d.startY) / editor.view.zoom, !hit && !e.shiftKey);
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
@@ -428,8 +431,9 @@ export function Canvas({ editor, onContextMenu }: Props) {
     }
   };
 
-  const offsetFor = (id: string) =>
-    drag?.active && drag.moving.has(id) ? { dx: drag.dx, dy: drag.dy } : { dx: 0, dy: 0 };
+  // One object for all boxes that stay and one for all that move, so only those are redrawn.
+  const moved: Off = drag?.active ? { dx: drag.dx, dy: drag.dy } : STILL;
+  const offsetFor = (id: string) => (drag?.active && drag.moving.has(id) ? moved : STILL);
 
   const nodes = new Map<string, MapNode>(doc.all().map((n) => [n.id, n]));
   const boxes = [...layout.boxes.values()].filter(b=>!nodes.get(b.id)?.tray);
@@ -437,6 +441,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
   const claims = boxes.filter((b) => b.kind === 'claim' || b.kind === 'sticky');
   const theme = doc.theme;
   const labels = editor.labels;
+  const strengths = editor.strengths;
   const matches = new Set(editor.find?.matches ?? []);
   const current = editor.find?.matches[editor.find.index];
   const connections = doc.allConnections();
@@ -448,7 +453,22 @@ export function Canvas({ editor, onContextMenu }: Props) {
   const reactions = editor.showComments ? doc.reactionsByNode() : new Map<string, Map<string, string[]>>();
   const me = editor.user?.name ?? 'Me';
 
-  const style: React.CSSProperties = { ...themeVars(theme), ...canvasPattern(editor.showGrid ? theme.pattern : 'plain', view) };
+  const readOnly = editor.readOnly, presenting = !!editor.presentation;
+  const canSwitch = !readOnly && !presenting && !editing;
+  const focusLabel = useCallback((id: string) => setLineAnchor({ id, part: 'label', bracket: false, x: 0.5, y: 0.5 }), []);
+
+  // Pan and zoom move the map directly, without drawing the boxes again.
+  const pattern = editor.showGrid ? theme.pattern : 'plain';
+  useLayoutEffect(() => {
+    const place = () => {
+      worldRef.current!.style.transform = worldTransform(editor.view);
+      Object.assign(ref.current!.style, canvasPattern(pattern, editor.view));
+    };
+    place();
+    return editor.subscribeView(place);
+  }, [editor, pattern]);
+
+  const style: React.CSSProperties = { ...themeVars(theme), ...canvasPattern(pattern, editor.view) };
 
   return (
     <div
@@ -486,7 +506,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
         left:Math.min(marquee.x,marquee.startX),top:Math.min(marquee.y,marquee.startY),
         width:Math.abs(marquee.x-marquee.startX),height:Math.abs(marquee.y-marquee.startY)
       }}/>}
-      <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
+      <div ref={worldRef} className="world" style={{ transform: worldTransform(editor.view) }}>
         <svg className="edges" width="1" height="1" overflow="visible" aria-hidden="true">
           <defs>
             <marker id="arrow-reason" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -532,7 +552,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
         })()}
         {wire && layout.boxes.has(wire.source) && <svg className="edges wire-preview" width="1" height="1" overflow="visible"><line x1={layout.boxes.get(wire.source)!.x+layout.boxes.get(wire.source)!.w} y1={layout.boxes.get(wire.source)!.y} x2={wire.x} y2={wire.y} stroke="var(--brand)" strokeWidth="2" strokeDasharray="6 5"/></svg>}
         {groups.map((b) => (
-          <GroupView editor={editor} key={b.id} box={b} node={nodes.get(b.id)!} offset={offsetFor(b.id)} selected={selected.has(b.id)} dropTarget={drag?.target === b.id || wire?.target===b.id} />
+          <GroupView editor={editor} canSwitch={canSwitch} filtered={editor.filteredOut(b.id)} key={b.id} box={b} node={nodes.get(b.id)!} offset={offsetFor(b.id)} selected={selected.has(b.id)} dropTarget={drag?.target === b.id || wire?.target===b.id} />
         ))}
         {claims.map((b) => (
           <ClaimView
@@ -552,6 +572,13 @@ export function Canvas({ editor, onContextMenu }: Props) {
             comments={commentCounts.get(b.id) ?? 0}
             reactions={reactions.get(b.id)}
             me={me}
+            readOnly={readOnly}
+            presenting={presenting}
+            canSwitch={canSwitch}
+            alone={selection.length === 1}
+            filtered={editor.filteredOut(b.id)}
+            tagFilter={editor.tagFilter}
+            strength={b.kind === 'claim' ? strengths.get(b.id) : undefined}
           />
         ))}
         {placeLineLabels(layout, nodes, theme, (t, id) => labelWidth(t, nodes.get(id)?.connector), offsetFor, editor.labelEditing ?? undefined).map((l) => (
@@ -567,7 +594,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
             selected={selected.has(l.id)}
             focused={selected.has(l.id) && lineAnchor?.id === l.id && lineAnchor.part === 'label'}
             style={nodes.get(l.id)?.connector}
-            onFocusLabel={() => setLineAnchor({id: l.id, part: 'label', bracket: false, x: 0.5, y: 0.5})}
+            onFocusLabel={focusLabel}
             editor={editor}
           />
         ))}
@@ -584,10 +611,7 @@ export function Canvas({ editor, onContextMenu }: Props) {
         )}
         {peers.map((p) =>
           p.cursor ? (
-            <div key={p.clientId} className="peer-cursor" style={{ left: p.cursor.x, top: p.cursor.y, transform: `scale(${1 / view.zoom})` }} aria-hidden="true">
-              <svg width="16" height="20" viewBox="0 0 16 20"><path d="M1 1l13 9-6 1.2L5 18z" fill={p.user.color} stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" /></svg>
-              <span style={{ background: p.user.color }}>{p.user.name}</span>
-            </div>
+            <PeerCursor key={p.clientId} editor={editor} user={p.user} x={p.cursor.x} y={p.cursor.y} />
           ) : null,
         )}
         <svg className="connections" width="1" height="1" overflow="visible">
@@ -612,6 +636,20 @@ export function Canvas({ editor, onContextMenu }: Props) {
 }
 
 type Off = { dx: number; dy: number };
+const STILL: Off = { dx: 0, dy: 0 };
+
+const worldTransform = (v: { x: number; y: number; zoom: number }) => `translate(${v.x}px, ${v.y}px) scale(${v.zoom})`;
+
+/** Someone else's pointer: moves with the map but keeps its size on screen. */
+function PeerCursor({ editor, user, x, y }: { editor: Editor; user: Peer['user']; x: number; y: number }) {
+  const zoom = useZoom(editor);
+  return (
+    <div className="peer-cursor" style={{ left: x, top: y, transform: `scale(${1 / zoom})` }} aria-hidden="true">
+      <svg width="16" height="20" viewBox="0 0 16 20"><path d="M1 1l13 9-6 1.2L5 18z" fill={user.color} stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" /></svg>
+      <span style={{ background: user.color }}>{user.name}</span>
+    </div>
+  );
+}
 
 /** Presenting: claims not reached yet are faint, the current one is ringed. */
 function presentCss(editor: Editor): string {
@@ -638,7 +676,7 @@ function exitPoint(b: Box, o: Off, tx: number, ty: number) {
   return { x: cx + dx * k, y: cy + dy * k };
 }
 
-function ConnectionPath({ conn, a, b, oa, ob, selected, annotation, bend, canBend }: { annotation:boolean; conn: Connection; a?: Box; b?: Box; oa: Off; ob: Off; selected: boolean; bend?: { x: number; y: number }; canBend?: boolean }) {
+const ConnectionPath = memo(function ConnectionPath({ conn, a, b, oa, ob, selected, annotation, bend, canBend }: { annotation:boolean; conn: Connection; a?: Box; b?: Box; oa: Off; ob: Off; selected: boolean; bend?: { x: number; y: number }; canBend?: boolean }) {
   if (!a || !b) return null;
   const ca = { x: a.x + oa.dx + a.w / 2, y: a.y + oa.dy + a.h / 2 };
   const cb = { x: b.x + ob.dx + b.w / 2, y: b.y + ob.dy + b.h / 2 };
@@ -662,7 +700,7 @@ function ConnectionPath({ conn, a, b, oa, ob, selected, annotation, bend, canBen
         textAnchor="middle" direction={/^[\s]*[\u0590-\u08ff]/.test(conn.label) ? 'rtl' : 'ltr'}>{conn.label}</text>}
     </g>
   );
-}
+});
 
 /** An arrowhead sized to its line, in the line's own colour. */
 function ArrowMarker({ id, style }: { id: string; style?: ConnectorStyle }) {
@@ -688,7 +726,7 @@ export function edgePath(x1: number, y1: number, x2: number, y2: number, style: 
   return `M${x1} ${y1} C${x1} ${my} ${x2} ${my} ${x2} ${y2}`;
 }
 
-function EdgePath({ edge, from, to, lineStyle, hit, connector, selected }: { connector?: ConnectorStyle; edge: Edge; from: Off; to: Off; lineStyle: LineStyle; hit?: boolean; selected?: boolean }) {
+const EdgePath = memo(function EdgePath({ edge, from, to, lineStyle, hit, connector, selected }: { connector?: ConnectorStyle; edge: Edge; from: Off; to: Off; lineStyle: LineStyle; hit?: boolean; selected?: boolean }) {
   const x1 = edge.x1 + from.dx, y1 = edge.y1 + from.dy;
   const x2 = edge.x2 + to.dx, y2 = edge.y2 + to.dy;
   const d = edgePath(x1, y1, x2, y2, lineStyle, edge.dir);
@@ -700,11 +738,11 @@ function EdgePath({ edge, from, to, lineStyle, hit, connector, selected }: { con
     markerEnd={arrow === 'end' || arrow === 'both' ? marker : undefined} markerStart={arrow === 'start' || arrow === 'both' ? marker : undefined} />;
   // A selected line glows in its own colour, so it is plain which line was picked.
   return selected ? <g><path className={`edge-halo edge-halo-${edge.kind}`} d={d} />{line}</g> : line;
-}
+});
 
-function EdgeLabel({ id, kind, x, y, text, own, editing, selected, focused, style, onFocusLabel, editor }: {
+const EdgeLabel = memo(function EdgeLabel({ id, kind, x, y, text, own, editing, selected, focused, style, onFocusLabel, editor }: {
   id: string; kind: Edge['kind']; x: number; y: number; text: string; own: boolean; editing: boolean; selected: boolean;
-  focused: boolean; style?: ConnectorStyle; onFocusLabel: () => void; editor: Editor;
+  focused: boolean; style?: ConnectorStyle; onFocusLabel: (id: string) => void; editor: Editor;
 }) {
   const done = useRef(false);
   const look = labelLook(style);
@@ -751,18 +789,15 @@ function EdgeLabel({ id, kind, x, y, text, own, editing, selected, focused, styl
         e.preventDefault();
         if (focused) { editor.editLineLabel(id); return; }
         editor.select([id]);
-        onFocusLabel();
+        onFocusLabel(id);
       }}
     >
       {text}
     </div>
   );
-}
+});
 
-function StanceSwitch({ editor, node }: { editor: Editor; node: MapNode }) {
-  if (editor.readOnly || editor.presentation || editor.editing) return null;
-  const group = node.kind === 'claim' ? editor.doc.get(node.parent) : node;
-  const current = stanceOf(node, group);
+function StanceSwitch({ editor, node, current }: { editor: Editor; node: MapNode; current?: string }) {
   if (!current) return null;
   const next = current === 'reason' ? 'objection' : 'reason';
   const label = 'Change ' + (node.kind === 'claim' ? 'premise' : 'group') + ' to ' + next;
@@ -775,12 +810,12 @@ function StanceSwitch({ editor, node }: { editor: Editor; node: MapNode }) {
     }}>{current === 'reason' ? '+' : '−'}<span aria-hidden="true">⇄</span></button>;
 }
 
-function GroupView({ editor, box, node, offset, selected, dropTarget }: { editor: Editor; box: Box; node: MapNode; offset: Off; selected: boolean; dropTarget: boolean }) {
+const GroupView = memo(function GroupView({ editor, box, node, offset, selected, dropTarget, canSwitch, filtered }: { canSwitch: boolean; filtered: boolean; editor: Editor; box: Box; node: MapNode; offset: Off; selected: boolean; dropTarget: boolean }) {
   const st = node.style ?? {};
   return (
     <div
       data-node-id={box.id}
-      className={`group group-${box.kind}${node.connector ? ' custom-bracket' : ''}${selected ? ' selected' : ''}${dropTarget ? ' drop-target' : ''}${offset.dx || offset.dy ? ' moving' : ''}${editor.filteredOut(node.id) ? ' filtered-out' : ''}${box.side ? ` side-${box.side}` : ''}`}
+      className={`group group-${box.kind}${node.connector ? ' custom-bracket' : ''}${selected ? ' selected' : ''}${dropTarget ? ' drop-target' : ''}${offset.dx || offset.dy ? ' moving' : ''}${filtered ? ' filtered-out' : ''}${box.side ? ` side-${box.side}` : ''}`}
       style={{
         left: box.x + offset.dx, top: box.y + offset.dy, width: box.w, height: box.h,
         ...(st.fill ? { background: st.fill } : {}), ...(st.border ? { borderColor: st.border } : {}),
@@ -788,14 +823,14 @@ function GroupView({ editor, box, node, offset, selected, dropTarget }: { editor
       role="group"
       aria-label={box.kind === 'reason' ? 'Reason' : 'Objection'}
     >
-      <StanceSwitch editor={editor} node={node} />
+      {canSwitch && <StanceSwitch editor={editor} node={node} current={box.kind} />}
       {node.connector && <svg className="styled-bracket" width={box.w} height={18} aria-hidden="true">
         <path d={`M2 13 Q2 4 11 4 H${box.w-11} Q${box.w-2} 4 ${box.w-2} 13`} className={`edge edge-${box.kind}`} style={connectorStroke(node.connector)} />
       </svg>}
       <span className="group-label">{box.kind === 'reason' ? 'Reason' : 'Objection'}</span>
     </div>
   );
-}
+});
 
 interface ClaimProps {
   box: Box;
@@ -814,9 +849,19 @@ interface ClaimProps {
   comments: number;
   reactions?: Map<string, string[]>;
   me: string;
+  readOnly: boolean;
+  presenting: boolean;
+  /** Show the button that turns a reason into an objection and back. */
+  canSwitch: boolean;
+  /** It is the only selected box, if it is selected. */
+  alone: boolean;
+  filtered: boolean;
+  tagFilter: string | null;
+  strength?: Strength;
 }
 
-function ClaimView({ box, node, theme, label, match, offset, selected, dropTarget, editor, editing, groupKind, offStance, comments, reactions, me }: ClaimProps) {
+/** Drawn again only when something it shows changes, so everything that varies comes in as a prop. */
+const ClaimView = memo(function ClaimView({ box, node, theme, label, match, offset, selected, dropTarget, editor, editing, groupKind, offStance, comments, reactions, me, readOnly, presenting, canSwitch, alone, filtered, tagFilter, strength }: ClaimProps) {
   const cls = [
     node.kind === 'sticky' ? 'sticky' : 'claim',
     isConclusion(node) ? 'root' : '',
@@ -828,13 +873,13 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
     match ? `find-${match}` : '',
     offset.dx || offset.dy ? 'moving' : '',
     node.image && node.kind === 'claim' ? 'has-image' : '',
-    editor.filteredOut(node.id) ? 'filtered-out' : '',
+    filtered ? 'filtered-out' : '',
   ].filter(Boolean).join(' ');
   const { maxWidth: _max, ...text } = textStyle(node, theme);
   const placeholder = node.kind === 'sticky' ? 'Note' : 'Type a claim';
   const [resize, setResize] = useState<{ w: number; h: number } | null>(null);
   const claim = node.kind === 'claim';
-  const canResize = (node.kind === 'sticky' || (claim && editor.selection.length === 1)) && selected && !editor.readOnly && !editing && !editor.presentation;
+  const canResize = (node.kind === 'sticky' || (claim && alone)) && selected && !readOnly && !editing && !presenting;
   const startResize = (e: import('react').PointerEvent) => {
     e.stopPropagation();
     e.preventDefault();
@@ -892,12 +937,12 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       )}
       {node.evidence?.length ? <button className="node-badge" title={node.evidence.map(v=>[v.source,v.page,v.quote].filter(Boolean).join(' · ')).join('\n')} onClick={()=>window.alert(node.evidence!.map(v=>[v.source,v.page,v.quote].filter(Boolean).join(' · ')).join('\n'))}>Sources ({node.evidence.length})</button>:null}
       {node.questions?.some(q=>!q.answer) && <span title={node.questions.map(q=>q.text).join('\n')}>?</span>}
-      {node.kind === 'claim' && (node.parent || node.stance) && <StanceSwitch editor={editor} node={node} />}
+      {canSwitch && node.kind === 'claim' && (node.parent || node.stance) && <StanceSwitch editor={editor} node={node} current={groupKind} />}
       {offStance ? <span className={`stance-bar stance-${groupKind}`} aria-hidden="true" /> : null}
       {label ? <span className="node-label">{label}</span> : null}
-      {node.tags?.length && !editing ? <TagChips editor={editor} tags={node.tags} /> : null}
+      {node.tags?.length && !editing ? <TagChips editor={editor} tags={node.tags} filter={tagFilter} /> : null}
       {(() => {
-        const s = node.kind === 'claim' ? editor.strengths.get(node.id) : undefined;
+        const s = strength;
         if (!s || (!s.computed && !node.strength)) return null;
         const pct = Math.round(s.value * 100);
         return (
@@ -907,7 +952,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
           </span>
         );
       })()}
-      {node.kind==='sticky'&&!editor.readOnly&&!editor.presentation&&!editing&&<span className="wire-handle" data-wire={node.id} title="Drag to connect this note to a box">↗</span>}
+      {node.kind==='sticky'&&!readOnly&&!presenting&&!editing&&<span className="wire-handle" data-wire={node.id} title="Drag to connect this note to a box">↗</span>}
       {canResize ? (
         <span className={claim ? 'sticky-resize box-resize' : 'sticky-resize'} title="Drag to resize" aria-label={claim ? 'Resize box' : 'Resize note'} onPointerDown={startResize} onDoubleClick={claim ? (e) => { e.stopPropagation(); editor.resizeClaim(node.id, null); } : undefined} />
       ) : null}
@@ -930,7 +975,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
         <span className="node-social" onPointerDown={(e) => e.stopPropagation()}>
           {[...(reactions ?? new Map<string, string[]>())].map(([emoji, authors]) => (
             <button key={emoji} className={`reaction-chip${authors.includes(me) ? ' mine' : ''}`} title={authors.join(', ')}
-              aria-label={`${emoji} ${authors.length}`} disabled={editor.readOnly}
+              aria-label={`${emoji} ${authors.length}`} disabled={readOnly}
               onClick={() => editor.toggleReaction(node.id, emoji)}>
               <Emoji e={emoji} size={15} />{authors.length > 1 ? <small>{authors.length}</small> : null}
             </button>
@@ -955,7 +1000,7 @@ function ClaimView({ box, node, theme, label, match, offset, selected, dropTarge
       ) : null}
     </div>
   );
-}
+});
 
 function CommentIcon() {
   return (

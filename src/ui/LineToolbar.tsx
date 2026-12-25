@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useState } from 'react';
+import { useView } from './useView';
 import type { ReactNode } from 'react';
 import { Editor } from '../editor';
 import { arrowOf, connectorStroke, DEFAULT_LABEL_SIZE, LABEL_SIZES, labelLook } from '../model/connector';
@@ -43,7 +44,8 @@ export function LineToolbar({ editor, relation, canvas, anchor, onMore, onPart }
   const close = useCallback(() => setPop(null), []);
   const panel = useDismiss(pop !== null, close);
   const custom = relation.connector;
-  const {view, layout} = editor;
+  const { layout } = editor;
+  const view = useView(editor);
 
   // The words toolbar only makes sense while there are words to style.
   const labelSelector = free ? `.connection[data-connection-id="${CSS.escape(relation.id)}"] .connection-label`

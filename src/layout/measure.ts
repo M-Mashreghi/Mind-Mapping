@@ -8,6 +8,11 @@ export const CLAIM = {
 };
 
 const cache = new Map<string, Size>();
+/** Sizes measured before a font arrived are wrong once it has. */
+export function forgetMeasures(): void {
+  cache.clear();
+}
+
 let probe: HTMLDivElement | null = null;
 
 /**

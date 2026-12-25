@@ -34,7 +34,7 @@ export function parseAddress(input: string): { httpBase: string; wsBase: string;
   return { httpBase, wsBase, code };
 }
 import { parseMapFile, serialize, FILE_EXTENSION } from './model/file';
-import { LayoutResult, Size, computeLabels, Box, LAYOUT } from './layout/layout';
+import { LayoutResult, Size, computeLabels, Box, LAYOUT, keepUnchanged } from './layout/layout';
 import { isAppleMobile, platform } from './platform/platform';
 
 export interface View {
@@ -54,6 +54,8 @@ export interface FileState {
 
 const CLIP_PREFIX = 'argument-mapper/clip:';
 const DRAFT_KEY = 'argument-mapper:draft';
+/** How long after a change the browser's copy of the map is written. */
+const DRAFT_DELAY = 400;
 
 /**
  * Editor state outside React: the document, selection, view and file. React
@@ -119,8 +121,9 @@ export class Editor {
 
   private measure: (node: MapNode, theme: Theme) => Size;
   private styleClip: NodeStyle | undefined;
-  private labelCache: { version: number; labels: Map<string, string> } | null = null;
+  private labelCache: { nodes: unknown; layout: LayoutResult; numbering: Theme['numbering']; labels: Map<string, string> } | null = null;
   private listeners = new Set<() => void>();
+  private viewListeners = new Set<() => void>();
   private version = 0;
   private layoutVersion = -1;
   private layoutCache: LayoutResult | null = null;
@@ -148,6 +151,11 @@ export class Editor {
     }
     this.doc = new MapDoc();
     this.attach();
+    if (platform.kind !== 'desktop' && typeof window !== 'undefined') {
+      // Leaving the page, or the phone putting the app away: write what is still waiting.
+      window.addEventListener('pagehide', () => this.flushDraft());
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flushDraft(); });
+    }
     const draft = this.readDraft();
     this.loadFile(draft ?? newMapFile(), draft ? { name: 'Recovered draft.amap', dirty: true } : undefined);
     void platform.recentFiles().then((r) => {
@@ -199,6 +207,21 @@ export class Editor {
     for (const fn of this.listeners) fn();
   }
 
+  /**
+   * Panning and zooming change nothing but the view, so only the few parts that follow it
+   * (the canvas position, floating toolbars, the overview, the zoom figure) listen here.
+   */
+  subscribeView = (fn: () => void): (() => void) => {
+    this.viewListeners.add(fn);
+    return () => this.viewListeners.delete(fn);
+  };
+
+  getView = (): View => this.view;
+
+  private emitView(): void {
+    for (const fn of this.viewListeners) fn();
+  }
+
   private attach(): void {
     this.doc.ydoc.on('update', this.onDocUpdate);
   }
@@ -222,19 +245,21 @@ export class Editor {
       // co-premises, bracket and line make room as it grows.
       const p = this.resizePreview;
       const nodes = p ? this.doc.all().map((n) => (n.id === p.id ? { ...n, w: p.w, h: p.h } : n)) : this.doc.all();
-      this.layoutCache = arrangeMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || this.doc.all().some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()), theme.direction);
+      const next = arrangeMap(nodes, (n) => this.measure(n, theme), theme.density, theme.lineLabels || nodes.some((n) => (n.kind === 'reason' || n.kind === 'objection') && !!n.text.trim()), theme.direction);
+      this.layoutCache = this.layoutCache ? keepUnchanged(this.layoutCache, next) : next;
       this.layoutVersion = this.version;
     }
     return this.layoutCache;
   }
 
-  private strengthCache: { version: number; values: Map<string, Strength> } | null = null;
+  private strengthCache: { nodes: unknown; values: Map<string, Strength> } | null = null;
 
   /** Each claim's strength from the ratings, when the map has ratings and they are shown. */
   get strengths(): Map<string, Strength> {
     if (!this.doc.theme.showStrength) return new Map();
-    if (!this.strengthCache || this.strengthCache.version !== this.version) {
-      this.strengthCache = { version: this.version, values: computeStrengths(this.doc.all()) };
+    const nodes = this.doc.snapshot;
+    if (this.strengthCache?.nodes !== nodes) {
+      this.strengthCache = { nodes, values: computeStrengths(this.doc.all()) };
     }
     return this.strengthCache.values;
   }
@@ -250,11 +275,12 @@ export class Editor {
 
   /** Number labels for claims, per the theme's numbering mode. */
   get labels(): Map<string, string> {
-    if (!this.labelCache || this.labelCache.version !== this.version) {
-      const layout = this.layout;
-      this.labelCache = { version: this.version, labels: computeLabels(this.doc.all(), layout, this.doc.theme.numbering) };
-    }
-    return this.labelCache.labels;
+    const layout = this.layout, nodes = this.doc.snapshot, { numbering } = this.doc.theme;
+    const c = this.labelCache;
+    if (c && c.nodes === nodes && c.layout === layout && c.numbering === numbering) return c.labels;
+    const labels = computeLabels(this.doc.all(), layout, numbering);
+    this.labelCache = { nodes, layout, numbering, labels };
+    return labels;
   }
 
   /** Call when fonts or styles change so sizes are measured again. */
@@ -299,8 +325,19 @@ export class Editor {
     this.autosaveTimer = setTimeout(() => void this.save(), 1500);
   }
 
+  private draftTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Keep a copy in the browser, written at most once every DRAFT_DELAY while things change. */
   private writeDraft(): void {
-    if (platform.kind === 'desktop') return;
+    if (platform.kind === 'desktop' || this.draftTimer) return;
+    this.draftTimer = setTimeout(() => this.flushDraft(), DRAFT_DELAY);
+  }
+
+  /** Write the waiting copy now, if there is one. */
+  private flushDraft(): void {
+    if (!this.draftTimer) return;
+    clearTimeout(this.draftTimer);
+    this.draftTimer = null;
     try {
       localStorage.setItem(DRAFT_KEY, serialize(this.doc.toFile()));
     } catch {
@@ -319,6 +356,8 @@ export class Editor {
   }
 
   private clearDraft(): void {
+    if (this.draftTimer) clearTimeout(this.draftTimer);
+    this.draftTimer = null;
     try {
       localStorage.removeItem(DRAFT_KEY);
     } catch {
@@ -1085,7 +1124,16 @@ export class Editor {
   }
 
   setView(v: Partial<View>): void {
-    this.view = { ...this.view, ...v };
+    const next = { ...this.view, ...v };
+    if (next.x === this.view.x && next.y === this.view.y && next.zoom === this.view.zoom) return;
+    this.view = next;
+    this.emitView();
+  }
+
+  /** The canvas was given a new size on screen. */
+  setViewport(w: number, h: number): void {
+    if (w === this.viewport.w && h === this.viewport.h) return;
+    this.viewport = { w, h };
     this.emit();
   }
 
@@ -1194,7 +1242,7 @@ export class Editor {
     }
     for (const n of this.doc.all()) {
       if (!isGroup(n)) continue;
-      const premises = this.doc.all().filter((c) => c.parent === n.id);
+      const premises = this.doc.children(n.id);
       if (!premises.some((c) => shown.has(c.id))) out.add(n.id);
     }
     return out;
@@ -1224,6 +1272,8 @@ export class Editor {
       x: this.viewport.w / 2 - ((x1 + x2) / 2) * zoom,
       y: (this.viewport.h - bar) / 2 - ((y1 + y2) / 2) * zoom,
     });
+    // The step on screen changed too, not only the view.
+    this.emit();
   }
 
   recenter(): void {

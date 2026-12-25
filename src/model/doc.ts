@@ -37,6 +37,59 @@ export class MapDoc {
     this.reactions = ydoc.getMap<Reaction>('reactions');
     this.undo = new Y.UndoManager([this.nodes, this.meta, this.connections], { captureTimeout: 0 });
     this.undo.addTrackedOrigin(this);
+    // Undo, redo and other people's edits don't go through the methods below. This runs
+    // before any observer, so nobody is told about a change and then reads the old boxes.
+    ydoc.on('beforeObserverCalls', (tr: Y.Transaction) => {
+      for (const type of tr.changed.keys()) {
+        if ((type as unknown) === this.nodes) this.forget();
+        else if (type.parent === this.nodes) this.forget(type as unknown as YNode);
+        else if ((type as unknown) === this.comments) this.counts = null;
+        else if ((type as unknown) === this.reactions) this.reacted = null;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- caches
+
+  /**
+   * Boxes read out of the Yjs document. A box keeps the same object until it changes, so
+   * drawing and layout can tell at a glance which boxes to redo. Treat them as read-only.
+   */
+  private plain = new WeakMap<YNode, MapNode>();
+  private list: MapNode[] | null = null;
+  private byParent: Map<string | null, MapNode[]> | null = null;
+  private counts: Map<string, number> | null = null;
+  private reacted: Map<string, Map<string, string[]>> | null = null;
+  private themeRead: { raw: unknown; theme: Theme } | null = null;
+
+  /** Call after every write: to one box, or to the set of boxes. */
+  private forget(y?: YNode): void {
+    if (y) this.plain.delete(y);
+    this.list = null;
+    this.byParent = null;
+  }
+
+  private read(y: YNode): MapNode {
+    let n = this.plain.get(y);
+    if (!n) {
+      n = y.toJSON() as MapNode;
+      this.plain.set(y, n);
+    }
+    return n;
+  }
+
+  /** Changes whenever any box does: compare it to know whether work based on the boxes still holds. */
+  get snapshot(): readonly MapNode[] {
+    return this.nodeList();
+  }
+
+  private nodeList(): MapNode[] {
+    if (!this.list) {
+      const out: MapNode[] = [];
+      this.nodes.forEach((y) => out.push(this.read(y)));
+      this.list = out;
+    }
+    return this.list;
   }
 
   // ---------------------------------------------------------------- reading
@@ -44,7 +97,7 @@ export class MapDoc {
   get(id: string | null | undefined): MapNode | undefined {
     if (!id) return undefined;
     const y = this.nodes.get(id);
-    return y ? (y.toJSON() as MapNode) : undefined;
+    return y ? this.read(y) : undefined;
   }
 
   has(id: string): boolean {
@@ -52,9 +105,7 @@ export class MapDoc {
   }
 
   all(): MapNode[] {
-    const out: MapNode[] = [];
-    this.nodes.forEach((y) => out.push(y.toJSON() as MapNode));
-    return out;
+    return this.nodeList().slice();
   }
 
   get title(): string {
@@ -66,14 +117,18 @@ export class MapDoc {
   }
 
   get theme(): Theme {
-    const t = (this.meta.get('theme') as Partial<Theme> | undefined) ?? {};
-    return {
+    const raw = this.meta.get('theme') as Partial<Theme> | undefined;
+    if (this.themeRead && this.themeRead.raw === raw) return this.themeRead.theme;
+    const t = raw ?? {};
+    const theme: Theme = {
       ...DEFAULT_THEME,
       ...t,
       reason: { ...DEFAULT_THEME.reason, ...t.reason },
       objection: { ...DEFAULT_THEME.objection, ...t.objection },
       root: { ...DEFAULT_THEME.root, ...t.root },
     };
+    this.themeRead = { raw, theme };
+    return theme;
   }
 
   setTheme(patch: Partial<Theme>): void {
@@ -92,9 +147,7 @@ export class MapDoc {
   }
 
   children(id: string | null): MapNode[] {
-    return this.all()
-      .filter((n) => n.parent === id)
-      .sort((a, b) => a.order - b.order);
+    return this.indexByParent().get(id)?.slice() ?? [];
   }
 
   roots(): MapNode[] {
@@ -141,14 +194,16 @@ export class MapDoc {
     return d;
   }
 
-  indexByParent(): Map<string | null, MapNode[]> {
+  indexByParent(): ReadonlyMap<string | null, readonly MapNode[]> {
+    if (this.byParent) return this.byParent;
     const map = new Map<string | null, MapNode[]>();
-    for (const n of this.all()) {
-      const list = map.get(n.parent) ?? [];
-      list.push(n);
-      map.set(n.parent, list);
+    for (const n of this.nodeList()) {
+      const list = map.get(n.parent);
+      if (list) list.push(n);
+      else map.set(n.parent, [n]);
     }
     for (const list of map.values()) list.sort((a, b) => a.order - b.order);
+    this.byParent = map;
     return map;
   }
 
@@ -169,6 +224,7 @@ export class MapDoc {
       if (v !== undefined) y.set(key, v);
     }
     this.nodes.set(node.id, y);
+    this.forget();
   }
 
   update(id: string, patch: Partial<Omit<MapNode, 'id'>>): void {
@@ -179,6 +235,7 @@ export class MapDoc {
         if (v === undefined) y.delete(k);
         else if (y.get(k) !== v) y.set(k, v);
       }
+      this.forget(y);
     });
   }
 
@@ -293,7 +350,9 @@ export class MapDoc {
   }
 
   commentCounts(): Map<string, number> {
+    if (this.counts) return this.counts;
     const m = new Map<string, number>();
+    this.counts = m;
     this.comments.forEach((c) => m.set(c.node, (m.get(c.node) ?? 0) + 1));
     return m;
   }
@@ -313,7 +372,9 @@ export class MapDoc {
 
   /** Reactions grouped per node: emoji -> authors. */
   reactionsByNode(): Map<string, Map<string, string[]>> {
+    if (this.reacted) return this.reacted;
     const out = new Map<string, Map<string, string[]>>();
+    this.reacted = out;
     this.reactions.forEach((r) => {
       const m = out.get(r.node) ?? new Map<string, string[]>();
       m.set(r.emoji, [...(m.get(r.emoji) ?? []), r.author]);
@@ -505,6 +566,7 @@ export class MapDoc {
         if (!n) continue;
         if (n.parent && isGroup(this.get(n.parent))) touchedGroups.add(n.parent);
         for (const sid of this.subtreeIds(id)) this.nodes.delete(sid);
+        this.forget();
       }
       for (const g of touchedGroups) this.dropEmptyGroup(g);
       this.dropDanglingConnections();
@@ -525,7 +587,9 @@ export class MapDoc {
   }
 
   private dropEmptyGroup(groupId: string): void {
-    if (this.has(groupId) && this.children(groupId).length === 0) this.nodes.delete(groupId);
+    if (!this.has(groupId) || this.children(groupId).length) return;
+    this.nodes.delete(groupId);
+    this.forget();
   }
 
   /** Detach a premise so it becomes a free-standing root at (x, y). */
@@ -771,6 +835,7 @@ export class MapDoc {
   restore(snapshot: { title: string; nodes: MapNode[]; connections?: Connection[]; theme?: Partial<Theme> }): void {
     this.transact(() => {
       this.nodes.clear();
+      this.forget();
       this.connections.clear();
       for (const n of snapshot.nodes) this.put(n);
       for (const c of snapshot.connections ?? []) if (this.has(c.from) && this.has(c.to)) this.connections.set(c.id, c);
@@ -784,6 +849,7 @@ export class MapDoc {
   load(file: MapFile): void {
     this.ydoc.transact(() => {
       this.nodes.clear();
+      this.forget();
       this.meta.clear();
       this.connections.clear();
       this.comments.clear();
