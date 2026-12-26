@@ -1,60 +1,15 @@
 # Argument Mapper
 
-Select a box to open its toolbar. Each button groups related settings behind a small arrow: fill and border, text size, text color, text style (bold, italic, underline, strikethrough), alignment and lists, then link, notes, a reaction and **Connect**, which draws an arrow to the next box you click. **⋯ Actions** lists everything else with its shortcut: add a reason (Alt+S), objection (Alt+O), child claim (Enter), co-premise (Tab) or parent claim (Shift+Enter), select or fold a branch, cut, copy and paste, copy and paste a style, make a claim implicit (Alt+T), detach (D) and delete. A sticky note gets a shorter toolbar with its color, text size, text color, text style, alignment and Connect.
-
-Click a connecting line, or the bracket above its premises, to open the line toolbar beside the point you clicked. Choose the arrowheads (none, toward the claim, toward the premise or both), pick a thickness preset or **Custom**, set the color and the solid, dashed or dotted pattern. Use the green and red **+** to add another reason or objection to the same claim, the two-arrow button to turn a reason into an objection (or reverse a free arrow), and **T** to write on the line. Opacity, group fill and border, and **Reset line style** are under **⋯**.
-
-Click the words on a line, such as “Because” or “But”, to open the text toolbar: font, size (XS to XL or a custom size), text color, and weight or italic. Click the words again, or double-click them, to edit the text. The styles are saved in the map and included in image and PDF exports.
-
-Free, open-source argument mapping for the desktop. Lay out a claim, the reasons that
+Free, open-source argument mapping. Lay out a claim, the reasons that
 support it and the objections against it, with co-premises, hidden assumptions and
-nested rebuttals, then share the map with people on your network.
+nested rebuttals, then share the map with people on your network. It runs on Windows, macOS,
+Linux and Android, and in the browser on iPhone, iPad or anything else.
 
-[Download the latest release](https://github.com/M-Mashreghi/Mind-Mapping/releases/latest)
+**[Download the latest release](https://github.com/M-Mashreghi/Mind-Mapping/releases/latest)** · **[Open it in your browser](https://m-mashreghi.github.io/Mind-Mapping/)**
 
-## Make your first argument map
+![A sample map about a four-day week, with reasons in green and objections in red](docs/images/sample-map.png)
 
-1. Double-click **Main claim** and enter a conclusion, for example “Our team should run a four-day-week trial.”
-2. Select the claim and choose **Reason**. Enter one reason and press Enter to finish. Use **Objection** to add a counterargument. Use **Reply** on an objection to answer it.
-3. Add a sticky note for an idea you have yet to place. Drag its corner arrow onto a box for a dashed annotation. To use the note as evidence in the structure, select it, open **Workspace → Build**, choose a target claim and choose **Convert note to a reason**.
-4. Save the editable map as an `.amap` file. To share part of it in a slide, Shift-click the boxes and open **Workspace → Output → Selection image**.
-
-**Move or detach a premise.** Drop a premise on empty canvas to unlink it. A free reason stays green and a free objection stays red, without a conclusion number or a line to its former conclusion. Drop it onto a claim to attach it again. To recover a box previously turned into a conclusion by version 0.5.1, select it and choose **Workspace → Build → Make unlinked reason**. Its children move with it and the original bracket resizes. Hold Shift while releasing to keep the premise attached. Undo restores its previous position and relationship.
-
-**Resize a box.** Select a claim and drag the round handle at its bottom-right corner. The text wraps inside the new width, and the box stays centered over its branch. Double-click the handle, or choose **Actions → Fit box to its text**, to size it to its text again.
-
-**Put boxes side by side or one under another.** Drag a box onto another box: drop it on the middle to make it a reason under that box, or on the left or right edge of a premise to make it a co-premise beside it. A blue bar shows which side it will join before you let go.
-
-**Switch sides.** Hover over a premise and click its green + or red − switch. With several co-premises this changes only the hovered premise. Hover over the group's bracket to switch the whole group.
-
-### Work with several boxes
-
-Choose **Select (V)** and drag from empty canvas to draw a selection rectangle around claims and sticky notes. Shift-drag another rectangle to extend the selection, or Shift-click a box to toggle it. Escape cancels a rectangle in progress. Use **Pan (H)** to drag the canvas.
-
-- Drag any selected box to move the selection together. Release on empty canvas to unlink the selected premises together. Co-premises from the same bracket stay together under a bracket of their own, with their colors and children, and the old bracket shrinks to the remaining premises. Drag a bracket to empty canvas to unlink its whole group, and drop it on a claim to attach the group there. Hold **Shift while releasing** to move them while keeping the old links, or use **Detach** on the selection toolbar.
-- Drop the selection on another claim or bracket to attach branches there. To join two already selected pieces, choose the destination in **Join to…**. A selected parent carries its descendants with it.
-- **Delete**, copy, cut and paste operate on the selection. Dashed links between copied boxes are included. Use Undo to reverse a grouped edit.
-- Right-click a reason or objection and choose **Make Ultimate Conclusion** to make it a top-level conclusion with its existing subtree. On a bracket with multiple co-premises, the same action creates a new conclusion above that group. **Detach** leaves a floating colored premise.
-
-## Find a tool
-
-| Workspace tab | What you can do |
-| --- | --- |
-| Build | Add independent reasons or joint premises, capture ideas, reuse a claim, choose a box's writing direction and preview a branch layout. |
-| Outline | Edit claims as a text outline while the drawing updates. |
-| Evidence | Attach a source, page and quotation or turn a selected passage into a claim. |
-| Review | Ask critique questions, check circular support, preview suggestions on the canvas, focus a branch and compare saved versions. |
-| Exercise | Hide selected claims and relationships in a printable worksheet. |
-| Output | Generate an editable branch draft, or copy and save a transparent PNG or SVG of the selection. |
-
-### Working with the 0.5 tools
-
-- **Arrange one branch.** In **Build → Box direction and layout**, preview the positions of the selected claim’s descendants. Apply the layout or cancel. The selected claim stays anchored.
-- **Mixed-language maps.** Select each box separately and choose Automatic, Right to left or Left to right. SVG and PDF respect the saved direction.
-- **Critique a claim.** In **Review → Critique cards**, pick Causation, Analogy, Authority or Generalization. Click a question to attach it to the selected box.
-- **Check circular reasoning.** Choose **Trace support cycles** to trace support through reused claims. Click a reported path to highlight its boxes and inference groups. Sticky annotations are excluded.
-- **Suggest a revision.** Collaborators with editing access can submit replacement wording or a proposed joint premise. Preview the proposal on the map. The host can accept or reject it. A wording change made since submission must be reviewed again.
-- **Prepare a handout or slide.** In **Output**, draft prose from a claim and edit it before copying. For an image, choose whether to omit crossing connections or include their endpoints. Use **Save image** if your clipboard does not accept the chosen format.
+[Download](#download) · [First map](#make-your-first-argument-map) · [Boxes and lines](#edit-boxes-and-lines) · [Features](#features) · [Google Drive](#google-drive) · [Local network](#working-together-on-a-local-network) · [Shortcuts](#keyboard-shortcuts) · [Development](#development)
 
 ## Download
 
@@ -87,13 +42,75 @@ The same address works as an installable web app on Android and desktop browsers
 
 ### On Android
 
-The Android app is the same editor. Pan with one finger, pinch with two to zoom, double-tap
+The Android app is the same editor with a layout made for phones: a bar at the bottom adds
+boxes and notes or edits the selected box, and menus slide up from the bottom. Pan with one finger, pinch with two to zoom, double-tap
 empty space to add a claim and long-press a box for its menu. **Save** keeps maps in
 `Documents/Argument Mapper` on the device, and exports open Android's share sheet so you can
 save them to Drive or send them. It can join a map someone shares from the desktop app on the
 same Wi-Fi: maps shared nearby show up in **Share** by themselves, or type the address the
 host shows. It can't host a map or be invited. Google Drive sign-in and
 PDF export are desktop-only for now.
+
+## Make your first argument map
+
+The first time you open the app, a welcome card offers a sample map, a template or an empty map.
+**Help → Getting started** brings it back.
+
+1. Double-click **Main claim** and enter a conclusion, for example “Our team should run a four-day-week trial.”
+2. Select the claim and choose **Reason**. Enter one reason and press Enter to finish. Use **Objection** to add a counterargument. Use **Reply** on an objection to answer it.
+3. Add a sticky note for an idea you have yet to place. Drag its corner arrow onto a box for a dashed annotation. To use the note as evidence in the structure, select it, open **Workspace → Build**, choose a target claim and choose **Convert note to a reason**.
+4. Save the editable map as an `.amap` file. To share part of it in a slide, Shift-click the boxes and open **Workspace → Output → Selection image**.
+
+## Edit boxes and lines
+
+**Style a box.** Select a box to open its toolbar. The buttons with a small arrow open fill and border, font, text size, text color, text style (bold, italic, underline, strikethrough), alignment and lists. After them come link, notes, tags (**#**), strength, a reaction, picture, sticky note and **Connect**, which draws an arrow to the next box you click. **⋯ Actions** lists everything else with its shortcut: add a reason, objection, child claim, co-premise or parent claim, select or fold a branch, cut, copy and paste, copy a style, make a claim implicit, detach and delete. A sticky note gets a shorter toolbar.
+
+**Add a picture or a note.** Use the picture button, or paste an image while a box is selected, to put a picture in the box. The sticky note button (Alt+N) places a note beside the box and ties it to the box with a dashed line.
+
+**Style a line.** Click a connecting line, or the bracket above its premises, to open the line toolbar beside the point you clicked. Choose the arrowheads, a thickness preset or **Custom**, the color, and a solid, dashed or dotted pattern. The green and red **+** add another reason or objection to the same claim. The two-arrow button turns a reason into an objection (or reverses a free arrow), and **T** writes on the line. Opacity, group fill and border, and **Reset line style** are under **⋯**.
+
+**Bend a free line.** Click a line you drew with **Connect** and drag the round handle in its middle. Double-click the handle to straighten the line.
+
+**Style the words on a line.** Click the words, such as “Because” or “But”, to set their font, size, color, weight and italic. Double-click them to edit the text. The styles are saved in the map and included in image and PDF exports.
+
+**Move or detach a premise.** Drop a premise on empty canvas to unlink it. A free reason stays green and a free objection stays red, without a conclusion number or a line to its former conclusion. Drop it onto a claim to attach it again. To turn a standalone claim into a free reason, select it and choose **Workspace → Build → Make unlinked reason**. Its children move with it and the original bracket resizes. Hold Shift while releasing to keep the premise attached. Undo restores its previous position and relationship.
+
+**Resize a box.** Select a claim and drag the round handle at its bottom-right corner. The text wraps inside the new width, and the box stays centered over its branch. Double-click the handle, or choose **Actions → Fit box to its text**, to size it to its text again.
+
+**Put boxes side by side or one under another.** Drag a box onto another box: drop it on the middle to make it a reason under that box, or on the left or right edge of a premise to make it a co-premise beside it. A blue bar shows which side it will join before you let go.
+
+**Switch sides.** Hover over a premise and click its green + or red − switch. With several co-premises this changes only the hovered premise. Hover over the group's bracket to switch the whole group.
+
+### Work with several boxes
+
+Choose **Select (V)** and drag from empty canvas to draw a selection rectangle around claims and sticky notes. Shift-drag another rectangle to extend the selection, or Shift-click a box to toggle it. Escape cancels a rectangle in progress. Use **Pan (H)** to drag the canvas.
+
+- Drag any selected box to move the selection together. Release on empty canvas to unlink the selected premises together. Co-premises from the same bracket stay together under a bracket of their own, with their colors and children, and the old bracket shrinks to the remaining premises. Drag a bracket to empty canvas to unlink its whole group, and drop it on a claim to attach the group there. Hold **Shift while releasing** to move them while keeping the old links, or use **Detach** on the selection toolbar.
+- Drop the selection on another claim or bracket to attach branches there. To join two already selected pieces, choose the destination in **Join to…**. A selected parent carries its descendants with it.
+- **Delete**, copy, cut and paste operate on the selection. Dashed links between copied boxes are included. Use Undo to reverse a grouped edit.
+- Right-click a reason or objection and choose **Make Ultimate Conclusion** to make it a top-level conclusion with its existing subtree. On a bracket with multiple co-premises, the same action creates a new conclusion above that group. **Detach** leaves a floating colored premise.
+
+## Argument workspace
+
+Open **Workspace** for tools that go beyond drawing the map.
+
+| Workspace tab | What you can do |
+| --- | --- |
+| Build | Add independent reasons or joint premises, capture ideas, reuse a claim, choose a box's writing direction and preview a branch layout. |
+| Outline | Edit claims as a text outline while the drawing updates. |
+| Evidence | Attach a source, page and quotation or turn a selected passage into a claim. |
+| Review | Ask critique questions, check circular support, preview suggestions on the canvas, focus a branch and compare saved versions. |
+| Exercise | Hide selected claims and relationships in a printable worksheet. |
+| Output | Generate an editable branch draft, or copy and save a transparent PNG or SVG of the selection. |
+
+### Using these tools
+
+- **Arrange one branch.** In **Build → Box direction and layout**, preview the positions of the selected claim’s descendants. Apply the layout or cancel. The selected claim stays anchored.
+- **Mixed-language maps.** Select each box separately and choose Automatic, Right to left or Left to right. SVG and PDF respect the saved direction.
+- **Critique a claim.** In **Review → Critique cards**, pick Causation, Analogy, Authority or Generalization. Click a question to attach it to the selected box.
+- **Check circular reasoning.** Choose **Trace support cycles** to trace support through reused claims. Click a reported path to highlight its boxes and inference groups. Sticky annotations are excluded.
+- **Suggest a revision.** Collaborators with editing access can submit replacement wording or a proposed joint premise. Preview the proposal on the map. The host can accept or reject it. A wording change made since submission must be reviewed again.
+- **Prepare a handout or slide.** In **Output**, draft prose from a claim and edit it before copying. For an image, choose whether to omit crossing connections or include their endpoints. Use **Save image** if your clipboard does not accept the chosen format.
 
 ## Features
 
@@ -106,11 +123,13 @@ PDF export are desktop-only for now.
 - Undo/redo, cut/copy/paste of whole branches (plain text pastes as claims)
 - Right-to-left text such as Persian or Arabic works in any box
 - Open and save `.amap` files (readable JSON); autosave on the desktop, draft recovery in the browser
-- Per-box style: fill, border and text colour, font size, bold/italic/underline/strike, alignment, lists, links
+- Per-box style: fill, border and text colour, font and font size, bold/italic/underline/strike, alignment, lists, links
 - Map theme: high-impact style, density, reason/objection/root colours, bundled fonts (including Vazirmatn for Persian), borders, corners, shadows, line style; light and dark mode
+- Canvas background: dots, grid, graph paper, lines or plain (**Color** in the style panel)
 - Words on lines: click a line's label (or double-click the line) to write on it, or turn on Because / But for every line in the theme panel
 - Presentation mode: full screen, one claim at a time in speaking order, with claims still to come shown faint (F5 or the Present button)
 - Numbering labels (by level, hierarchical, sequential)
+- Pictures in boxes, from a file or pasted from the clipboard
 - Notes on any box, a notes panel with search, sticky notes, dashed connections between any two boxes (Alt+Click)
 - Find (Ctrl+F) and replace (Ctrl+H) across box text, notes and tags; Ctrl+K finds any command or box
 - **Tags** on boxes (the **#** button), shown as chips; click a chip or **# Filter by tag** to dim everything else
@@ -121,7 +140,6 @@ PDF export are desktop-only for now.
 - **Work together on your local network**: one person shares the map from the desktop app,
   others join from the app or from any browser; live edits, cursors and selections,
   view-only guests, comments and emoji reactions on boxes
-
 - **Google Drive** in the desktop app: sign in once, open and save maps in your Drive,
   changes save back automatically, and a map changed elsewhere is never silently overwritten
 
@@ -204,6 +222,8 @@ back.
 
 ## Keyboard shortcuts
 
+On a Mac, use ⌘ for Ctrl and ⌥ for Alt.
+
 | Action | Keys |
 | --- | --- |
 | Add reason / objection | Alt+S / Alt+O |
@@ -211,6 +231,8 @@ back.
 | New root claim | Ctrl+D |
 | Edit text | Space, F2, double-click or just start typing |
 | Toggle implicit claim | Alt+T |
+| Rate strength 1 to 5 / clear the rating | Alt+1 … Alt+5 / Alt+0 |
+| Select tool / hand tool | V / H |
 | Sticky note / connection | Alt+N / Alt+Click |
 | Note / notes panel / link | N / Shift+N / Ctrl+Shift+K |
 | Bold / italic / underline / strike | Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+Shift+X |
@@ -220,6 +242,7 @@ back.
 | Find / replace | Ctrl+F / Ctrl+H |
 | Map overview in the corner | M |
 | Detach from parent | D |
+| Show or hide comments and reactions | Shift+C |
 | Fold / fold one level / unfold one level | F / Alt+F / Shift+F |
 | Zoom in / out / fit / recenter | Ctrl++ / Ctrl+- / Ctrl+1 / Ctrl+0 |
 | Present (one claim at a time; ← → or Space to move, Esc to end) | F5 |
@@ -240,6 +263,7 @@ npm test           # unit tests
 npm run typecheck
 npm run dist:linux # AppImage + .deb in release/
 npm run dist:win   # Windows installer + portable .exe (build on Windows)
+npm run dist -- --mac  # macOS .dmg files (build on a Mac)
 npm run build:android  # Android APK in release/ (needs JDK 21 and the Android SDK)
 npm run android        # open the Android project in Android Studio
 ```
@@ -250,25 +274,33 @@ project lives in `android/`. Release APKs are signed with your own key when the
 `ANDROID_KEY_PASSWORD` repository secrets are set; without them each build is signed with a
 throwaway key, so a new APK must replace the old one by uninstalling it first.
 
-To build installers in the cloud, open **Actions → Build desktop apps → Run workflow**; the
-files appear as downloadable artifacts. Pushing a tag such as `v0.2.0` also attaches them
-to a GitHub Release.
+To build the installers and the APK in the cloud, open **Actions → Build desktop apps → Run
+workflow**; the files appear as downloadable artifacts. Fill in a version such as `0.10.1`, or
+push a tag such as `v0.10.1`, to publish them on a GitHub Release too. Set the same version in
+`package.json` first, because the file names come from there.
+
+Every push to `main` also publishes the browser version to
+[GitHub Pages](https://m-mashreghi.github.io/Mind-Mapping/).
 
 ### Project layout
 
 | Path | What lives there |
 | --- | --- |
-| `src/model` | The map document (Yjs), file format |
+| `src/model` | The map document (Yjs), file format, importers, templates, strength ratings |
 | `src/layout` | Tree layout and text measuring |
 | `src/editor.ts` | Editor state and every editing command |
 | `src/commands.ts` | Menus, context menus and keyboard shortcuts |
 | `src/ui` | React components (canvas, menus, toolbars, panels, dialogs) |
-| `src/export` | SVG/PNG/PDF rendering and outline export |
+| `src/export` | SVG/PNG/PDF rendering, web page and outline export |
 | `src/theme.ts` | Fonts, sizes and how styles turn into CSS |
 | `src/platform` | Desktop vs. Android vs. browser file access |
 | `src/collab` | Joining a shared map: connection, presence |
 | `electron` | Electron main and preload scripts, LAN collaboration server |
 | `android` | The Android app (Capacitor project) |
+| `public` | Icons, web app manifest and the offline service worker |
+| `tests` | Unit tests (Vitest) |
+| `scripts` | Build scripts and browser smoke tests |
+| `docs` | [Roadmap](docs/ROADMAP.md) and images |
 
 ## Licence
 
