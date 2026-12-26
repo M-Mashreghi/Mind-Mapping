@@ -36,6 +36,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Joining a shared map talks to the host: its answers must never come from the cache.
+  if (url.pathname.includes('/api/')) return;
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -49,7 +51,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    caches.match(req).then((hit) => hit ?? fetch(req).then((res) => {
+    // File names are unique, so a copy fits however it was asked for (some servers send Vary: Origin).
+    caches.match(req, { ignoreVary: true }).then((hit) => hit ?? fetch(req).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         void caches.open(CACHE).then((c) => c.put(req, copy));
